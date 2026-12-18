@@ -1,14 +1,20 @@
 <p align="center">
-  <img src="assets/goldn-logo-md.png" alt="goldn logo" width="200">
+    <a href="https://github.com/pwlmc/goldn" target="_blank" rel="noopener noreferrer">
+      <img src="assets/goldn-logo-md.png" alt="goldn logo" width="180">
+    </a>
 </p>
 
-# goldn
+<h1 align="center">goldn</h1>
 
-Oracle-driven development for the AI era.
+<p align="center">
+Oracle-Driven Development for the AI era.
+</p>
 
-Let agents write your code and tests, while keeping everything auditable by humans.
+<br />
 
 ## Idea
+
+Let agents write your code and tests, while keeping everything auditable by humans.
 
 A **claim markdown file** (`*.claim.md`) is the **oracle**: it states what must be true and what evidence would establish it.
 
