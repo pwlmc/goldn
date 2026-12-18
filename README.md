@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/goldn-logo-md.png" alt="goldn logo" width="200">
+</p>
+
 # goldn
 
 Oracle-driven development for the AI era.
@@ -16,7 +20,7 @@ Claims ──(evidence)──> Tests ──(coverage)──> Code
 - Agents generate tests and code. Both are committed, but the claim markdown file is the source of truth.
 - Confidence in the code comes from tests; confidence in the tests comes from the claims.
 
-For a unit, `magic.ts` + `magic.test.ts` get a sibling claim markdown file, `magic.claim.md`: a list of "it should do X when Y" claims, each with an id that tests cite.
+`magic.ts` + `magic.test.ts` get a sibling claim markdown file, `magic.claim.md`: "it should do X when Y" claims. Tests link to claims by exact wording, with a comment where the match is not 1:1. One section per exported unit of the file, mirroring a `describe` per unit in the tests.
 
 ## Install
 
