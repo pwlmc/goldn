@@ -1,0 +1,163 @@
+import { describe, expect, it } from "vitest";
+import { discoverInSource } from "./discover.ts";
+
+const src = (lines: readonly string[]): string => lines.join("\n");
+const none: ReadonlyMap<string, string> = new Map();
+const handles: ReadonlyMap<string, string> = new Map([["x.claim.ts#successfulPayment", "checkout.successful-payment"], ["x.claim.ts#other", "a.other"], ["y.claim.ts#other", "b.other"]]);
+
+describe("discoverInSource", () => {
+  it("names nested describes and records line numbers", () => {
+    const r = discoverInSource("a/x.test.ts", src([
+      `import { other } from "../x.claim.ts";`,
+      `describe("outer", () => {`,
+      `  describe.skip("inner", () => {`,
+      `    it("works", satisfies(other, async () => {}));`,
+      `  });`,
+      `});`,
+    ]), handles);
+    expect(r.diagnostics).toEqual([]);
+    expect(r.declarations).toEqual([
+      { claimId: "a.other", testId: "a/x.test.ts::outer > inner > works", framework: "vitest", file: "a/x.test.ts", name: "outer > inner > works", line: 4 },
+    ]);
+  });
+
+  it("emits one declaration per claim for array form and modifiers", () => {
+    const r = discoverInSource("x.spec.ts", `import { other, successfulPayment } from "./x.claim.ts";\ntest.only(\`t\`, satisfies([other, successfulPayment], () => {}));`, handles);
+    expect(r.declarations.map((d) => d.claimId)).toEqual(["a.other", "checkout.successful-payment"]);
+    expect(new Set(r.declarations.map((d) => d.testId)).size).toBe(1);
+  });
+
+  it("finds satisfies when it is not the last argument", () => {
+    const r = discoverInSource("x.test.ts", `import { other } from "./x.claim.ts";\nit("t", satisfies(other, () => {}), 5000);`, handles);
+    expect(r.declarations).toHaveLength(1);
+  });
+
+  it("ignores tests without satisfies", () => {
+    const r = discoverInSource("x.test.ts", `it("plain", () => {}); test("p2", async () => { foo("a.b"); });`, none);
+    expect(r).toEqual({ declarations: [], diagnostics: [] });
+  });
+
+  it("reports non-literal claim ids and titles without declarations", () => {
+    const r = discoverInSource("x.test.ts", src([
+      `import { other } from "./x.claim.ts";`,
+      `const id = "a.b";`,
+      `it("t", satisfies(id, () => {}));`,
+      `it(name, satisfies(other, () => {}));`,
+      `describe(dyn, () => { it("t", satisfies(other, () => {})); });`,
+    ]), handles);
+    expect(r.declarations).toEqual([]);
+    expect(r.diagnostics).toHaveLength(3);
+    expect(r.diagnostics.every((d) => d.code === "unresolvable-declaration" && d.file === "x.test.ts" && d.severity === "error")).toBe(true);
+  });
+
+  it("rejects string and template literal claim references", () => {
+    const r = discoverInSource("x.test.ts", src([
+      `import { other } from "./x.claim.ts";`,
+      `it("a", satisfies("a.b", () => {}));`,
+      `it("b", satisfies(\`a.b\`, () => {}));`,
+      `it("c", satisfies([other, "a.other"], () => {}));`,
+    ]), handles);
+    expect(r.declarations).toEqual([]);
+    expect(r.diagnostics).toHaveLength(3);
+    expect(r.diagnostics.every((d) => d.code === "unresolvable-declaration" && d.severity === "error" && /not string ids/.test(d.message))).toBe(true);
+  });
+
+  it("resolves imported handles, renamed imports and array form", () => {
+    const r = discoverInSource("x.test.ts", src([
+      `import { successfulPayment, other as o } from "./x.claim.ts";`,
+      `it("a", satisfies(successfulPayment, () => {}));`,
+      `it("b", satisfies(o, () => {}));`,
+      `it("c", satisfies([successfulPayment, o], () => {}));`,
+    ]), handles);
+    expect(r.diagnostics).toEqual([]);
+    expect(r.declarations.map((d) => [d.name, d.claimId])).toEqual([
+      ["a", "checkout.successful-payment"],
+      ["b", "a.other"],
+      ["c", "checkout.successful-payment"],
+      ["c", "a.other"],
+    ]);
+  });
+
+  it("reports identifiers absent from handles", () => {
+    const r = discoverInSource("x.test.ts", src([
+      `import { missing } from "./x.claim.ts";`,
+      `it("a", satisfies(missing, () => {}));`,
+      `it("b", satisfies([missing, nope], () => {}));`,
+    ]), handles);
+    expect(r.declarations).toEqual([]);
+    expect(r.diagnostics).toHaveLength(2);
+    expect(r.diagnostics.every((d) => d.code === "unresolvable-declaration" && d.severity === "error")).toBe(true);
+  });
+
+  it("keeps the same handle twice as two declarations for duplicate detection", () => {
+    const r = discoverInSource("x.test.ts", src([
+      `import { other } from "./x.claim.ts";`,
+      `it("a", satisfies([other, other], () => {}));`,
+    ]), handles);
+    expect(r.declarations.map((d) => d.claimId)).toEqual(["a.other", "a.other"]);
+  });
+
+  const diag = (lines: readonly string[]) => discoverInSource("x.test.ts", src(lines), handles);
+  const imp = `import { other } from "./x.claim.ts";`;
+
+  it("maps the same name from different modules to their own ids", () => {
+    const r = diag([
+      `import { other } from "./x.claim.ts";`,
+      `import { other as o2 } from "./y.claim.ts";`,
+      `it("a", satisfies(other, () => {}));`,
+      `it("b", satisfies(o2, () => {}));`,
+    ]);
+    expect(r.diagnostics).toEqual([]);
+    expect(r.declarations.map((d) => d.claimId)).toEqual(["a.other", "b.other"]);
+  });
+
+  it("resolves relative to the test file and .js to its .ts twin", () => {
+    const r = discoverInSource("src/t/x.test.ts", src([
+      `import { f } from "../c.claim.js";`,
+      `it("a", satisfies(f, () => {}));`,
+    ]), new Map([["src/c.claim.ts#f", "c.f"]]));
+    expect(r.diagnostics).toEqual([]);
+    expect(r.declarations.map((d) => d.claimId)).toEqual(["c.f"]);
+  });
+
+  it("rejects imports from modules not in handles, even if the name matches another module", () => {
+    const r = diag([`import { other } from "./z.claim.ts";`, `it("a", satisfies(other, () => {}));`]);
+    expect(r.declarations).toEqual([]);
+    expect(r.diagnostics).toHaveLength(1);
+  });
+
+  it.each([
+    ["parameter", [`describe("d", (other) => { it("b", satisfies(other, () => {})); });`]],
+    ["destructured parameter", [`describe("d", ({ other }) => { it("b", satisfies(other, () => {})); });`]],
+    ["block const", [`describe("d", () => { const other = "a.b"; it("b", satisfies(other, () => {})); });`]],
+    ["catch variable", [`try {} catch (other) { it("b", satisfies(other, () => {})); }`]],
+    ["function declaration", [`describe("d", () => { function other() {} it("b", satisfies(other, () => {})); });`]],
+  ])("rejects a handle shadowed by %s", (_n, body) => {
+    const r = diag([imp, ...body]);
+    expect(r.declarations).toEqual([]);
+    expect(r.diagnostics).toHaveLength(1);
+    expect(r.diagnostics[0]?.message).toMatch(/shadowed/);
+  });
+
+  it("rejects local declarations, namespace and default imports, and bare packages", () => {
+    const r = diag([
+      `const other = "a.b";`,
+      `it("a", satisfies(other, () => {}));`,
+    ]);
+    expect(r.declarations).toEqual([]);
+    expect(r.diagnostics).toHaveLength(1);
+    for (const head of [
+      `import * as ns from "./x.claim.ts";`,
+      `import other from "./x.claim.ts";`,
+      `import { other } from "claims-pkg";`,
+      `import type { other } from "./x.claim.ts";`,
+    ]) {
+      const q = diag([head, `it("a", satisfies(other, () => {}));`]);
+      expect(q.declarations).toEqual([]);
+      expect(q.diagnostics).toHaveLength(1);
+    }
+    const ns = diag([`import * as ns from "./x.claim.ts";`, `it("a", satisfies(ns.other, () => {}));`]);
+    expect(ns.declarations).toEqual([]);
+    expect(ns.diagnostics).toHaveLength(1);
+  });
+});

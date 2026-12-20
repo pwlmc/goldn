@@ -16,32 +16,300 @@ Oracle-Driven Development for the AI era.
 
 Let agents write your code and tests, while keeping everything auditable by humans.
 
-A **claim markdown file** (`*.claim.md`) is the **oracle**: it states what must be true and what evidence would establish it.
+goldn is a specification system and evidence analyzer. A claims file (`*.claim.ts`) is
+the oracle: it states what must be true and what evidence would establish it.
 
 ```
 Claims ──(evidence)──> Tests ──(coverage)──> Code
 ```
 
-- You own the claim markdown file (requirements, as claims).
-- Agents generate tests and code. Both are committed, but the claim markdown file is the source of truth.
-- Confidence in the code comes from tests; confidence in the tests comes from the claims.
+- You own the claims (requirements, written in TypeScript close to the code).
+- Agents generate tests and code. Both are committed, but the claims are the source of truth.
 
-`magic.ts` + `magic.test.ts` get a sibling claim markdown file, `magic.claim.md`: "it should do X when Y" claims. Tests link to claims by exact wording, with a comment where the match is not 1:1. One section per exported unit of the file, mirroring a `describe` per unit in the tests.
+goldn does not run tests: your CI runs them, possibly in many parallel processes or shards.
+A reporter in each process writes a results file, and goldn analyzes those files and reports
+how much evidence supports each claim.
 
 ## Install
 
-Requires the [skills](https://github.com/vercel-labs/skills) CLI:
+Package:
+
+```sh
+npm install goldn
+```
+
+Skill (for agents), via the [skills](https://github.com/vercel-labs/skills) CLI:
 
 ```sh
 npx skills add pwlmc/goldn
 ```
 
-## Use
+## Tutorial
 
-- Existing code with tests: ask your agent "use goldn to write the claim markdown file for `src/magic.ts`".
-- New code: ask "use goldn: write the claim markdown file for X first, then tests, then implementation".
+Please check the example project in [`examples/checkout`](examples/checkout).
 
-See [`skills/goldn/SKILL.md`](skills/goldn/SKILL.md).
+### Coverage
+
+Check which claims have tests by running `goldn coverage`:
+
+```sh
+node packages/cli/src/bin.ts coverage --cwd examples/checkout
+
+goldn coverage (static analysis: no tests were run)
+4 claim(s)
+
+  ◌ declared An approved payment marks the order as paid (an-approved-payment-marks-the-order-as-paid)
+     · tests declared but none executed: src/checkout.test.ts::checkout > pays an approved order
+   └─ (vitest) ◌ checkout > pays an approved order [not run] src/checkout.test.ts
+
+  ◌ declared A declined payment marks the order as failed (checkout.failed-payment)
+     · tests declared but none executed: src/checkout.test.ts::checkout > pays an approved order
+   └─ (vitest) ◌ checkout > pays an approved order [not run] src/checkout.test.ts
+
+  ◌ declared Order totals are formatted as dollars with two decimals (order-totals-are-formatted-as-dollars-with-two-decimals)
+     · tests declared but none executed: src/checkout.test.ts::checkout > formats totals
+   └─ (vitest) ◌ checkout > formats totals [not run] src/checkout.test.ts
+
+  ○ uncovered A paid order can be refunded (a-paid-order-can-be-refunded)
+     · no test declares this claim
+
+Summary: 0 passed, 0 failed, 0 inconclusive, 3 declared, 1 uncovered
+```
+
+This command doesn't run your tests. It statically analyzes the codebase to find the
+tests (evidence) for each claim, and it fails if any claim is uncovered.
+The output above shows that, of 4 claims in total, one is uncovered.
+
+### Evidence
+
+`goldn coverage` is a weak check: it only shows that tests exist. For real evidence, run
+your tests first and then run `goldn evidence`. The example below runs `vitest` to produce
+the results and then generates the report:
+
+```sh
+npm ci
+(cd examples/checkout && npx vitest run)   # the goldn reporter writes goldn-results/vitest-<pid>.json
+node packages/cli/src/bin.ts evidence --cwd examples/checkout
+
+goldn evidence
+4 claim(s)
+
+  ✔ passed An approved payment marks the order as paid (an-approved-payment-marks-the-order-as-paid)
+   └─ (vitest) ✔ checkout > pays an approved order [passed] src/checkout.test.ts
+
+  ✔ passed A declined payment marks the order as failed (checkout.failed-payment)
+   └─ (vitest) ✔ checkout > pays an approved order [passed] src/checkout.test.ts
+
+  ◌ inconclusive Order totals are formatted as dollars with two decimals (order-totals-are-formatted-as-dollars-with-two-decimals)
+     · skipped tests: src/checkout.test.ts::checkout > formats totals
+   └─ (vitest) ↓ checkout > formats totals [inconclusive] src/checkout.test.ts
+
+  ○ uncovered A paid order can be refunded (a-paid-order-can-be-refunded)
+     · no test declares this claim
+
+Summary: 2 passed, 0 failed, 1 inconclusive, 0 declared, 1 uncovered
+```
+
+Unlike `goldn coverage`, `goldn evidence` uses the execution results of your test runs to assess
+each claim as `passed`, `failed` or `inconclusive`. Without results, claims that have tests stay
+`declared` and claims without tests stay `uncovered`. See [Statuses](#statuses) for what each
+claim status means.
+
+### Writing claims
+
+Claims from `examples/checkout/src/checkout.claim.ts`:
+
+```ts
+import { claim } from "@goldn/spec";
+
+export const successfulPayment = claim(
+  "An approved payment marks the order as paid",
+);
+
+export const failedPayment = claim(
+  "A declined payment marks the order as failed",
+  {
+    id: "checkout.failed-payment", // optional: pin the id so rewording the description keeps it
+  },
+);
+```
+
+### Satisfying claims
+
+A test satisfying them, from `examples/checkout/src/checkout.test.ts`:
+
+```ts
+import { expect, it } from "vitest";
+import { satisfies } from "@goldn/vitest";
+import { failedPayment, successfulPayment } from "./checkout.claim.ts";
+import { newOrder, processPayment } from "./checkout.ts";
+
+it(
+  "pays an approved order",
+  satisfies([successfulPayment, failedPayment], () => {
+    const paid = processPayment(newOrder("o-1", 1999), "approved");
+    expect(paid.status).toBe("paid");
+
+    expect(processPayment(newOrder("o-2", 1999), "declined").status).toBe(
+      "failed",
+    );
+  }),
+);
+```
+
+## CLI
+
+The binary is `goldn` (`packages/cli/src/bin.ts`). From this repo, run it as `node packages/cli/src/bin.ts`. goldn never runs tests.
+
+```sh
+goldn coverage [--claim <id>]... [--cwd <dir>]            # static analysis: claims vs `satisfies` declarations
+goldn evidence [paths...] [--claim <id>]... [--cwd <dir>] # analyze results files
+goldn --help
+```
+
+- `goldn coverage` discovers claims and declarations; no results are read. Each claim is `uncovered` or `declared`, and its tests show the state `not run`. Exit `1` if any claim is `uncovered` or an error diagnostic was raised, else `0`.
+- `goldn evidence` reads results files, merges them and reports. `paths` are files or directories (directories are scanned recursively for `*.json`); default is `goldn-results` under the root. Exit `1` if any claim is `failed` or `uncovered` or an error diagnostic was raised, else `0`. Finding no results files at all raises the error diagnostic `invalid-results`. The report is still printed: claims that have tests stay `declared` and claims without tests stay `uncovered`.
+- `--claim <id>` (repeatable) restricts the report to those claims; `--cwd <dir>` is the project root (default: process cwd); all paths are relative to it.
+- Usage errors exit `2`.
+
+Claims are found in `**/*.claim.{ts,mts,js,mjs}`; tests in `**/*.{test,spec}.*`.
+
+### Statuses
+
+| Status         | Meaning                                                                                                                               |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `uncovered`    | No test declares the claim.                                                                                                           |
+| `declared`     | Tests declare it, but no execution result was reported for them.                                                                      |
+| `inconclusive` | A result exists but is not usable: skipped, or runtime claim ids disagree with the declaration (even if the runner reported failure). |
+| `failed`       | Matched evidence includes a failure.                                                                                                  |
+| `passed`       | All declared tests reported and passed: evidence, not proof.                                                                          |
+
+## CI
+
+Configure Vitest with the goldn reporter and key the output file by something unique to each CI job or shard (a shard index, job id or matrix key), so artifacts from different jobs never overwrite each other:
+
+```ts
+// vitest.config.ts
+import { defineConfig } from "vitest/config";
+
+const shard = process.env.GOLDN_SHARD ?? "local"; // set per CI job, e.g. the matrix key
+
+export default defineConfig({
+  test: {
+    reporters: [
+      "default",
+      ["@goldn/vitest/reporter", { outputFile: `goldn-results/${shard}.json` }],
+    ],
+  },
+});
+```
+
+Without `outputFile` the reporter writes `goldn-results/vitest-<pid>.json` under the Vitest project root. A pid is only unique on one machine, so use it for parallel processes on a single host and set `outputFile` for separate CI jobs.
+
+GitHub Actions example: test shards upload their results, and a final job downloads them and runs the report.
+
+```yaml
+test:
+  strategy:
+    matrix:
+      shard: [1, 2, 3]
+  runs-on: ubuntu-latest
+  steps:
+    - uses: actions/checkout@v4
+    - run: npm ci
+    - run: npx vitest run --shard=${{ matrix.shard }}/3
+      env:
+        GOLDN_SHARD: shard-${{ matrix.shard }}
+      continue-on-error: true # goldn evidence decides the outcome from the results
+    - uses: actions/upload-artifact@v4
+      with:
+        name: goldn-results-${{ matrix.shard }}
+        path: goldn-results/
+
+report:
+  needs: test
+  if: always()
+  runs-on: ubuntu-latest
+  steps:
+    - uses: actions/checkout@v4
+    - run: npm ci
+    - uses: actions/download-artifact@v4
+      with:
+        pattern: goldn-results-*
+        path: goldn-results # one subdirectory per artifact
+    - run: node packages/cli/src/bin.ts evidence goldn-results
+```
+
+`goldn evidence` scans directories recursively, so per-shard subdirectories work as they are. Results of one test found in several files (retries, duplicates across shards) are merged: any failure wins, otherwise any pass, otherwise the skip.
+
+## API
+
+### `@goldn/spec`
+
+| Export                                      | Description                                                                                                                                                 |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `claim(description, options?)`              | Declares a claim (`options: { id? }`), registers it, and returns the `Claim` handle `{ id, description }`. The id defaults to `deriveClaimId(description)`. |
+| `registeredClaims()`                        | Snapshot of the claims registered in this process.                                                                                                          |
+| `deriveClaimId(description)`                | Slug of the description: lowercase words joined by `-`, max 80 chars, `claim-` prefix if it does not start with a letter.                                   |
+| `isClaimId(s)`, `CLAIM_ID_PATTERN`          | Explicit claim ids: dot-separated lowercase kebab-case segments, e.g. `checkout.successful-payment`.                                                        |
+| `validateClaim(u)`                          | Structural validation; accumulates all errors.                                                                                                              |
+| `claimsToJson(claims)`, `claimsFromJson(u)` | Serialize / parse claims.                                                                                                                                   |
+
+Types: `Claim`, `ClaimId`, `ClaimOptions`, `Json`, `SpecError`.
+
+### `@goldn/vitest`
+
+| Export               | Description                                                                                                                                                 |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `satisfies(ids, fn)` | Wraps a test body and declares responsibility for one claim handle or an array of them. Validates handles when the test is collected. Never proves a claim. |
+| `vitestAdapter`      | `Adapter` that discovers `satisfies` declarations statically (`discover` only; it does not run tests).                                                      |
+
+Reporter: `@goldn/vitest/reporter` default export, options `{ outputFile?: string }` (relative to the Vitest root; default `goldn-results/vitest-<pid>.json`). It records every test (`testId` = module path relative to the Vitest root `::` full name joined by `>`, plus claim ids) and writes a `ResultsFile` at the end of the run.
+
+Declarations are found statically. Claims must be passed as handles that are named imports from a relative claims module (`import { failedPayment } from "./checkout.claim.ts"`); local, default, namespace, re-exported, package-imported or shadowed references are rejected. Test and `describe` titles must be string literals. Anything else raises an `unresolvable-declaration` diagnostic.
+
+### `@goldn/core`
+
+| Export                                                                                                 | Description                                                                                                               |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `buildRegistry(sets)`                                                                                  | Registry of claims; reports invalid and duplicate claims as diagnostics.                                                  |
+| `resolveDeclarations(registry, decls)`                                                                 | Drops unknown claim references and dedupes repeated ones, with diagnostics.                                               |
+| `selectClaims(registry, selection)`                                                                    | Selects by claim ids (all claims when absent).                                                                            |
+| `collectEvidence(decls, results)`                                                                      | Pairs declarations with execution results.                                                                                |
+| `serializeResults(results)`, `parseResults(text)`, `mergeResults(results)`                             | Write a `ResultsFile` as JSON; parse one (`Either` of message or results); merge by `testId` (failed > passed > skipped). |
+| `evaluateClaim(claim, decls, evidence)`, `buildReport({ claims, declarations, results, diagnostics })` | Compute claim status and the full `Report`.                                                                               |
+
+Types: `Registry`, `Declaration`, `ExecutionResult`, `ResultsFile`, `Evidence`, `ClaimStatus`, `ClaimReport`, `Report`, `Selection`, `Diagnostic`, and `Adapter` — the interface a framework integration implements (`name` + `discover`).
+
+### `@goldn/cli`
+
+`analyze({ root, selection, adapters, results })` runs the analysis pipeline over already-collected `ExecutionResult`s (an empty array gives the static view). It returns a lazy task: nothing executes until you call `.run()`, which resolves to a result that is either an error message or a `Report`.
+
+```ts
+import { vitestAdapter } from "@goldn/vitest";
+import { analyze, formatHuman } from "@goldn/cli";
+
+const result = await analyze({
+  root: "examples/checkout",
+  selection: {}, // or { claimIds: [...] }
+  adapters: [vitestAdapter],
+  results: [], // ExecutionResult[], e.g. from parseResults
+}).run();
+
+result.match(
+  (error) => console.error(`goldn: ${error}`), // e.g. unknown claim id
+  (report) => console.log(formatHuman(report)), // report.claims[].status, report.summary, report.diagnostics
+);
+```
+
+`formatHuman(report)`, `parseArgs(argv)` and `main(argv)` back the `goldn` binary.
+
+## Skill
+
+See [`skills/goldn/SKILL.md`](skills/goldn/SKILL.md). Ask your agent:
+
+- Existing code with tests: "use goldn to write the claims for `src/magic.ts`".
+- New code: "use goldn: write the claims for X first, then tests, then implementation".
 
 ## License
 

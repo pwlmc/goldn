@@ -1,0 +1,11 @@
+{
+  "name": "@goldn/spec",
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "ok-fp": "^0.9.0"
+  }
+}

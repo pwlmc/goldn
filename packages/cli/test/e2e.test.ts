@@ -1,0 +1,154 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+import { deriveClaimId } from "@goldn/spec";
+import { vitestAdapter } from "@goldn/vitest";
+import { main } from "../src/main.ts";
+import { exampleRoot, fixtureRoot } from "./helpers.ts";
+
+const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
+const vitestBin = join(repoRoot, "node_modules/vitest/vitest.mjs");
+const reporter = join(repoRoot, "packages/vitest/src/reporter.ts");
+
+const testFilesIn = (dir: string): readonly string[] =>
+  readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((f) => f.endsWith(".test.ts") && !f.split("/").includes("node_modules"))
+    .sort();
+
+const tempDirs: string[] = [];
+afterEach(() => {
+  tempDirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }));
+});
+
+/** A fresh temp directory owned by the current test; removed in `afterEach`. */
+const freshTempDir = (): string => {
+  const dir = mkdtempSync(join(tmpdir(), "goldn-e2e-"));
+  tempDirs.push(dir);
+  return dir;
+};
+
+/**
+ * Emulates the project's CI: one vitest process per test file, each writing its own results file via
+ * the goldn reporter. Everything (vitest configs, results) lives in a fresh temp directory, never in `root`.
+ * Returns the directory holding the results files. Vitest exits non-zero for failing tests; that is expected and ignored.
+ */
+const runProjectTests = (root: string): string => {
+  const temp = freshTempDir();
+  const resultsDir = join(temp, "results");
+  testFilesIn(root).forEach((file, i) => {
+    const config = join(temp, `vitest.config.${i}.mjs`);
+    const outputFile = join(resultsDir, `vitest-${i}.json`);
+    writeFileSync(
+      config,
+      `export default ${JSON.stringify({ root, test: { reporters: [[reporter, { outputFile }]] } })};\n`,
+    );
+    spawnSync(process.execPath, [vitestBin, "run", "--config", config, "--root", root, file], {
+      cwd: root,
+      encoding: "utf8",
+    });
+  });
+  return resultsDir;
+};
+
+const cli = async (argv: readonly string[]) => {
+  const out: string[] = [];
+  const err: string[] = [];
+  const code = await main(argv, {
+    stdout: (t) => void out.push(t),
+    stderr: (t) => void err.push(t),
+    cwd: () => process.cwd(),
+    adapters: [vitestAdapter],
+  });
+  return { code, out: out.join(""), err: err.join("") };
+};
+
+const statusesOf = (out: string): readonly string[] =>
+  out.split("\n").flatMap((l) => {
+    const m = /^ {2}\S+ (passed|failed|inconclusive|declared|uncovered) .*\(([^()]+)\)$/.exec(l);
+    return m === null ? [] : [`${m[2]}=${m[1]}`];
+  });
+
+const failedId = "checkout.failed-payment";
+const successId = deriveClaimId("An approved payment marks the order as paid");
+const formatId = deriveClaimId("Order totals are formatted as dollars with two decimals");
+const refundId = deriveClaimId("A paid order can be refunded");
+
+describe("e2e: project test processes write results, goldn analyzes them", () => {
+  it("failing fixture: the failing test fails its claim", async () => {
+    const root = fixtureRoot("failing");
+    const resultsDir = runProjectTests(root);
+    const r = await cli(["evidence", resultsDir, "--cwd", root]);
+    expect(statusesOf(r.out)).toEqual(["fixture.broken-feature=failed"]);
+    expect(r.code).toBe(1);
+  }, 60_000);
+
+  it("coverageout example (two processes, two results files) covers passed, inconclusive, uncovered", async () => {
+    const root = exampleRoot();
+    const resultsDir = runProjectTests(root);
+    const r = await cli(["evidence", resultsDir, "--cwd", root]);
+    expect(statusesOf(r.out).toSorted()).toEqual(
+      [
+        `${successId}=passed`,
+        `${failedId}=passed`,
+        `${formatId}=inconclusive`,
+        `${refundId}=uncovered`,
+      ].toSorted(),
+    );
+    expect(r.code).toBe(1);
+  }, 60_000);
+
+  it("--claim reports only that claim", async () => {
+    const root = exampleRoot();
+    const resultsDir = runProjectTests(root);
+    const r = await cli(["evidence", resultsDir, "--cwd", root, "--claim", failedId]);
+    expect(statusesOf(r.out)).toEqual([`${failedId}=passed`]);
+    expect(r.code).toBe(0);
+  }, 60_000);
+
+  it("same-named handles in different modules are attributed to their own tests (a.test.ts and b.test.ts in separate processes)", async () => {
+    const root = fixtureRoot("same-name");
+    const resultsDir = runProjectTests(root);
+    expect(readdirSync(resultsDir)).toHaveLength(2);
+    const r = await cli(["evidence", resultsDir, "--cwd", root]);
+    expect(statusesOf(r.out).toSorted()).toEqual(["samename.a=failed", "samename.b=passed"]);
+  }, 60_000);
+
+  it("a shadowed identifier is unresolvable and never covers the claim", async () => {
+    const root = fixtureRoot("shadowed");
+    const resultsDir = runProjectTests(root);
+    const r = await cli(["evidence", resultsDir, "--cwd", root]);
+    expect(r.out).toContain("unresolvable-declaration");
+    expect(statusesOf(r.out)).toEqual(["shadowed.feature=uncovered"]);
+    expect(r.code).toBe(1);
+  }, 60_000);
+
+  it("coverage: static statuses, no tests run, no results directory created", async () => {
+    const root = exampleRoot();
+    const existedBefore = existsSync(join(root, "goldn-results"));
+    const r = await cli(["coverage", "--cwd", root]);
+    expect(r.out).toContain("static analysis: no tests were run");
+    expect(statusesOf(r.out).toSorted()).toEqual(
+      [
+        `${successId}=declared`,
+        `${failedId}=declared`,
+        `${formatId}=declared`,
+        `${refundId}=uncovered`,
+      ].toSorted(),
+    );
+    expect(r.code).toBe(1);
+    expect(existsSync(join(root, "goldn-results"))).toBe(existedBefore);
+  }, 60_000);
+
+  it("coverage on the failing fixture: declared, exit 0", async () => {
+    const root = fixtureRoot("failing");
+    const existedBefore = existsSync(join(root, "goldn-results"));
+    const r = await cli(["coverage", "--cwd", root]);
+    expect(statusesOf(r.out)).toEqual(["fixture.broken-feature=declared"]);
+    expect(r.code).toBe(0);
+    expect(existsSync(join(root, "goldn-results"))).toBe(existedBefore);
+  }, 60_000);
+});
+

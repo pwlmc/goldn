@@ -1,0 +1,221 @@
+import { readdir, readFile } from "node:fs/promises";
+import { join, posix, relative, sep } from "node:path";
+import ts from "typescript";
+import { TaskEither } from "ok-fp";
+import type { Declaration, Diagnostic, AdapterDiscovery } from "@goldn/core";
+import type { ClaimId } from "@goldn/spec";
+
+type Handles = ReadonlyMap<string, ClaimId>;
+
+export const FRAMEWORK = "vitest";
+const TEST_FILE = /\.(test|spec)\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+const IGNORED_DIRS: ReadonlySet<string> = new Set(["node_modules", "dist", ".git"]);
+const MODIFIERS: ReadonlySet<string> = new Set(["only", "skip", "todo", "concurrent", "sequential", "fails", "shuffle", "runIf", "skipIf"]);
+const SEP = " > ";
+
+type Found = { readonly declarations: readonly Declaration[]; readonly diagnostics: readonly Diagnostic[] };
+const empty: Found = { declarations: [], diagnostics: [] };
+const merge = (parts: readonly Found[]): Found => ({
+  declarations: parts.flatMap((p) => p.declarations),
+  diagnostics: parts.flatMap((p) => p.diagnostics),
+});
+
+/** Root identifier of `a.b.c` when every property is a known modifier. */
+const rootOf = (e: ts.Expression): string | undefined =>
+  ts.isIdentifier(e)
+    ? e.text
+    : ts.isPropertyAccessExpression(e) && MODIFIERS.has(e.name.text)
+      ? rootOf(e.expression)
+      : undefined;
+
+const literal = (e: ts.Expression | undefined): string | undefined =>
+  e !== undefined && (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) ? e.text : undefined;
+
+type NamedImport = { readonly module: string; readonly name: string };
+
+/** Local name -> {module specifier, imported name} for value named imports from relative modules. */
+const importedNames = (sf: ts.SourceFile): ReadonlyMap<string, NamedImport> =>
+  new Map(
+    sf.statements.filter(ts.isImportDeclaration).flatMap((d): readonly (readonly [string, NamedImport])[] => {
+      const clause = d.importClause;
+      const b = clause?.namedBindings;
+      return clause !== undefined &&
+        !clause.isTypeOnly &&
+        b !== undefined &&
+        ts.isNamedImports(b) &&
+        ts.isStringLiteral(d.moduleSpecifier) &&
+        /^\.\.?\//.test(d.moduleSpecifier.text)
+        ? b.elements
+            .filter((el) => !el.isTypeOnly)
+            .map((el): readonly [string, NamedImport] => [el.name.text, { module: d.moduleSpecifier.getText(sf).slice(1, -1), name: (el.propertyName ?? el.name).text }])
+        : [];
+    }),
+  );
+
+/** Candidate handle keys for an import, relative to the importing file's directory. */
+const handleKeys = (file: string, imp: NamedImport): readonly string[] => {
+  const resolved = posix.normalize(posix.join(posix.dirname(file), imp.module));
+  const twin = resolved.endsWith(".mjs") ? resolved.slice(0, -4) + ".mts" : resolved.endsWith(".js") ? resolved.slice(0, -3) + ".ts" : undefined;
+  return [resolved, ...(twin === undefined ? [] : [twin])].map((p) => `${p}#${imp.name}`);
+};
+
+const bindingNames = (n: ts.BindingName): readonly string[] =>
+  ts.isIdentifier(n)
+    ? [n.text]
+    : n.elements.flatMap((el) => (ts.isOmittedExpression(el) ? [] : bindingNames(el.name)));
+
+const declNames = (l: ts.VariableDeclarationList | undefined): readonly string[] =>
+  l === undefined ? [] : l.declarations.flatMap((d) => bindingNames(d.name));
+
+const stmtNames = (stmts: readonly ts.Statement[]): readonly string[] =>
+  stmts.flatMap((s) =>
+    ts.isVariableStatement(s)
+      ? declNames(s.declarationList)
+      : (ts.isFunctionDeclaration(s) || ts.isClassDeclaration(s) || ts.isEnumDeclaration(s)) && s.name !== undefined
+        ? [s.name.text]
+        : [],
+  );
+
+/** Names of any `var` declaration under n, not crossing function boundaries (hoisting). */
+const hoistedVars = (n: ts.Node): readonly string[] =>
+  ts.isFunctionLike(n)
+    ? []
+    : [
+        ...(ts.isVariableDeclarationList(n) && !(n.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) ? declNames(n) : []),
+        ...n.getChildren().flatMap(hoistedVars),
+      ];
+
+/** Names declared directly by the scope that `n` introduces (conservative). */
+const scopeNames = (n: ts.Node): readonly string[] => {
+  if (ts.isFunctionLike(n)) {
+    const body = (n as ts.FunctionLikeDeclaration).body;
+    return [
+      ...n.parameters.flatMap((p) => bindingNames(p.name)),
+      ...((ts.isFunctionExpression(n) || ts.isFunctionDeclaration(n)) && n.name !== undefined ? [n.name.text] : []),
+      ...(body === undefined ? [] : hoistedVars(body)),
+      ...(body !== undefined && ts.isBlock(body) ? stmtNames(body.statements) : []),
+    ];
+  }
+  if (ts.isBlock(n) || ts.isModuleBlock(n)) return stmtNames(n.statements);
+  if (ts.isCaseBlock(n)) return n.clauses.flatMap((c) => stmtNames(c.statements));
+  if (ts.isForStatement(n) || ts.isForInStatement(n) || ts.isForOfStatement(n)) {
+    return n.initializer !== undefined && ts.isVariableDeclarationList(n.initializer) ? declNames(n.initializer) : [];
+  }
+  if (ts.isCatchClause(n)) return n.variableDeclaration === undefined ? [] : bindingNames(n.variableDeclaration.name);
+  if (ts.isClassLike(n)) return n.name === undefined ? [] : [n.name.text];
+  return [];
+};
+
+const isShadowed = (id: ts.Identifier): boolean => {
+  const up = (n: ts.Node | undefined): boolean =>
+    n === undefined || ts.isSourceFile(n) ? false : scopeNames(n).includes(id.text) || up(n.parent);
+  return up(id.parent);
+};
+
+type Ref = { readonly id: string } | { readonly error: string };
+
+/** Claim id from an imported handle identifier. */
+const refOf = (e: ts.Expression, c: Ctx): Ref => {
+  if (literal(e) !== undefined) return { error: "claim references must be imported claim handles, not string ids" };
+  if (!ts.isIdentifier(e)) return { error: "claim reference must be an imported claim handle or an array of those" };
+  if (isShadowed(e)) return { error: `claim handle "${e.text}" is shadowed by a local declaration` };
+  const imp = c.imports.get(e.text);
+  if (imp === undefined) {
+    return { error: `claim handle "${e.text}" must be a named import from a relative claims module (local, namespace, default, re-exported and package imports are not supported)` };
+  }
+  const id = handleKeys(c.file, imp).map((k) => c.handles.get(k)).find((v) => v !== undefined);
+  return id === undefined
+    ? { error: `"${e.text}" imported from "${imp.module}" is not a known claim handle` }
+    : { id };
+};
+
+/** Claim ids from a reference or array of references, or the first error. */
+const claimIdsOf = (e: ts.Expression | undefined, c: Ctx): { readonly ids: readonly string[] } | { readonly error: string } => {
+  if (e === undefined) return { error: "satisfies() needs a claim reference" };
+  const items = (ts.isArrayLiteralExpression(e) ? e.elements : [e]).map((el) => refOf(el, c));
+  const bad = items.find((i): i is { readonly error: string } => "error" in i);
+  return bad ?? { ids: items.flatMap((i) => ("id" in i ? [i.id] : [])) };
+};
+
+const isSatisfiesCall = (e: ts.Node): e is ts.CallExpression =>
+  ts.isCallExpression(e) && ts.isIdentifier(e.expression) && e.expression.text === "satisfies";
+
+type Ctx = {
+  readonly file: string;
+  readonly sf: ts.SourceFile;
+  readonly describes: readonly (string | undefined)[];
+  readonly handles: Handles;
+  readonly imports: ReadonlyMap<string, NamedImport>;
+};
+
+const visitTest = (call: ts.CallExpression, c: Ctx): Found => {
+  const sat = call.arguments.find(isSatisfiesCall);
+  if (sat === undefined) return empty;
+  const line = c.sf.getLineAndCharacterOfPosition(call.getStart(c.sf)).line + 1;
+  const title = literal(call.arguments[0]);
+  const refs = claimIdsOf(sat.arguments[0], c);
+  const bad = (message: string): Found => ({
+    declarations: [],
+    diagnostics: [{ severity: "error", code: "unresolvable-declaration", message: `${c.file}:${line}: ${message}`, file: c.file }],
+  });
+  if (title === undefined || c.describes.some((d) => d === undefined)) {
+    return bad("test or describe title is not a string literal");
+  }
+  if ("error" in refs) return bad(refs.error);
+  const ids = refs.ids;
+  const name = [...c.describes, title].join(SEP);
+  return {
+    declarations: ids.map((claimId) => ({ claimId, testId: `${c.file}::${name}`, framework: FRAMEWORK, file: c.file, name, line })),
+    diagnostics: [],
+  };
+};
+
+const visit = (node: ts.Node, c: Ctx): Found => {
+  if (ts.isCallExpression(node)) {
+    const root = rootOf(node.expression);
+    if (root === "test" || root === "it") return visitTest(node, c);
+    if (root === "describe" || root === "suite") {
+      const inner: Ctx = { ...c, describes: [...c.describes, literal(node.arguments[0])] };
+      return merge(node.arguments.map((a) => visit(a, inner)));
+    }
+  }
+  return merge(childrenOf(node, c));
+};
+
+const childrenOf = (node: ts.Node, c: Ctx): readonly Found[] =>
+  node.getChildren(c.sf).map((n) => visit(n, c));
+
+/** Pure: static discovery over one file's text. `file` is the posix relative path. */
+export const discoverInSource = (file: string, text: string, handles: Handles): Found => {
+  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, /\.(tsx|jsx)$/.test(file) ? ts.ScriptKind.TSX : undefined);
+  return visit(sf, { file, sf, describes: [], handles, imports: importedNames(sf) });
+};
+
+const walk = async (dir: string): Promise<readonly string[]> => {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const nested = await Promise.all(
+    entries.map(async (e) =>
+      e.isDirectory()
+        ? IGNORED_DIRS.has(e.name) ? [] : await walk(join(dir, e.name))
+        : e.isFile() && TEST_FILE.test(e.name) ? [join(dir, e.name)] : [],
+    ),
+  );
+  return nested.flat();
+};
+
+export const toPosix = (p: string): string => p.split(sep).join("/");
+
+/** Test files under root, posix paths relative to root, sorted. */
+export const findTestFiles = (root: string): TaskEither<string, readonly string[]> =>
+  TaskEither.fromPromise<readonly string[], string>(
+    async () => (await walk(root)).map((f) => toPosix(relative(root, f))).sort(),
+    (e) => `failed to scan ${root}: ${String(e)}`,
+  );
+
+export const discover = (root: string, handles: Handles): TaskEither<string, AdapterDiscovery> =>
+  findTestFiles(root).flatMap((files) =>
+    TaskEither.fromPromise(
+      async () => merge(await Promise.all(files.map(async (f) => discoverInSource(f, await readFile(join(root, f), "utf8"), handles)))),
+      (e) => `failed to read test files: ${String(e)}`,
+    ),
+  );
