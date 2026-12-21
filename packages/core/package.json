@@ -24,6 +24,7 @@
   },
   "scripts": {
     "build": "tsdown",
+    "prepublishOnly": "npm run build --prefix ../..",
     "prepack": "node -e \"require('node:fs').copyFileSync('../../LICENSE', 'LICENSE')\""
   },
   "publishConfig": {
