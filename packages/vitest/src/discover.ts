@@ -17,7 +17,6 @@ const WRAPPER_FORM = "satisfies() returns the test title and does not wrap a tes
 const STRAY_SATISFIES =
   "satisfies() is only supported as the title of it(...) or test(...), also with .only, .skip and the other modifiers; it is not supported with .each, .for, describe or anywhere else";
 
-/** A test call with a resolvable title, by source position; `declared` when it declares at least one claim. */
 type Site = { readonly name: string; readonly pos: number; readonly at: string; readonly declared: boolean };
 type Found = { readonly declarations: readonly Declaration[]; readonly diagnostics: readonly Diagnostic[]; readonly sites: readonly Site[] };
 const empty: Found = { declarations: [], diagnostics: [], sites: [] };
@@ -27,7 +26,6 @@ const merge = (parts: readonly Found[]): Found => ({
   sites: parts.flatMap((p) => p.sites),
 });
 
-/** Root identifier of `a.b.c` when every property is a known modifier. */
 const rootOf = (e: ts.Expression): string | undefined =>
   ts.isIdentifier(e)
     ? e.text
@@ -38,10 +36,8 @@ const rootOf = (e: ts.Expression): string | undefined =>
 const literal = (e: ts.Expression | undefined): string | undefined =>
   e !== undefined && (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) ? e.text : undefined;
 
-/** An import of `name` from `module`; `member` is a member of the exported object of claims that export holds. */
 type NamedImport = { readonly module: string; readonly name: string; readonly member?: string };
 
-/** Local name -> {module specifier, imported name} for value default and named imports from relative modules. */
 const importedNames = (sf: ts.SourceFile): ReadonlyMap<string, NamedImport> =>
   new Map(
     sf.statements.filter(ts.isImportDeclaration).flatMap((d): readonly (readonly [string, NamedImport])[] => {
@@ -59,7 +55,6 @@ const importedNames = (sf: ts.SourceFile): ReadonlyMap<string, NamedImport> =>
     }),
   );
 
-/** Local name -> module specifier for value namespace imports (`import * as ns`) from relative modules. */
 const namespaceImports = (sf: ts.SourceFile): ReadonlyMap<string, string> =>
   new Map(
     sf.statements.filter(ts.isImportDeclaration).flatMap((d): readonly (readonly [string, string])[] => {
@@ -76,7 +71,6 @@ const namespaceImports = (sf: ts.SourceFile): ReadonlyMap<string, string> =>
     }),
   );
 
-/** Candidate handle keys for an import, relative to the importing file's directory. */
 const handleKeys = (file: string, imp: NamedImport): readonly string[] => {
   const resolved = posix.normalize(posix.join(posix.dirname(file), imp.module));
   const twin = resolved.endsWith(".mjs") ? resolved.slice(0, -4) + ".mts" : resolved.endsWith(".js") ? resolved.slice(0, -3) + ".ts" : undefined;
@@ -100,7 +94,6 @@ const stmtNames = (stmts: readonly ts.Statement[]): readonly string[] =>
         : [],
   );
 
-/** Names of any `var` declaration under n, not crossing function boundaries (hoisting). */
 const hoistedVars = (n: ts.Node): readonly string[] =>
   ts.isFunctionLike(n)
     ? []
@@ -109,7 +102,6 @@ const hoistedVars = (n: ts.Node): readonly string[] =>
         ...n.getChildren().flatMap(hoistedVars),
       ];
 
-/** Names declared directly by the scope that `n` introduces (conservative). */
 const scopeNames = (n: ts.Node): readonly string[] => {
   if (ts.isFunctionLike(n)) {
     const body = (n as ts.FunctionLikeDeclaration).body;
@@ -143,10 +135,6 @@ const lookup = (c: Ctx, imp: NamedImport, label: string): Ref => {
   return claim === undefined ? { error: `"${label}" imported from "${imp.module}" is not a known claim handle` } : { claim };
 };
 
-/**
- * `a.b.c`, `a["b"].c` as its root identifier and the members after it; undefined for anything else (calls,
- * computed keys, …). A bracket key must be a string literal, which is how a key that is not an identifier is written.
- */
 const chainOf = (e: ts.Expression): { readonly root: ts.Identifier; readonly members: readonly string[] } | undefined => {
   if (ts.isIdentifier(e)) return { root: e, members: [] };
   if (!ts.isPropertyAccessExpression(e) && !ts.isElementAccessExpression(e)) return undefined;
@@ -159,10 +147,6 @@ const tooDeep = (label: string): Ref => ({
   error: `claim reference "${label}" is nested too deep; reference a claim, or one member of an object of claims`,
 });
 
-/**
- * Claim of an imported handle: a named or default import (`handle`), a member of a namespace import (`ns.handle`), or
- * a member of an imported object of claims (`claims.member`, `ns.claims.member`). The object is exported by name or as the default.
- */
 const refOf = (e: ts.Expression, c: Ctx): Ref => {
   if (literal(e) !== undefined) return { error: "claim references must be imported claim handles, not string ids" };
   const chain = chainOf(e);
@@ -188,7 +172,6 @@ const refOf = (e: ts.Expression, c: Ctx): Ref => {
   return members.length > 1 ? tooDeep(label) : lookup(c, member === undefined ? imp : { ...imp, member }, label);
 };
 
-/** Claims of a reference or an array of references, or the first error. */
 const claimsOf = (e: ts.Expression | undefined, c: Ctx): { readonly claims: readonly Claim[] } | { readonly error: string } => {
   if (e === undefined) return { error: "satisfies() needs a claim reference" };
   const items = (ts.isArrayLiteralExpression(e) ? e.elements : [e]).map((el) => refOf(el, c));
@@ -199,7 +182,6 @@ const claimsOf = (e: ts.Expression | undefined, c: Ctx): { readonly claims: read
 
 type Title = { readonly title: string } | { readonly error: string };
 
-/** A test or describe title: a string literal, or `<imported claim handle>.description` (the exact title the runner reports). */
 const titleOf = (e: ts.Expression | undefined, c: Ctx): Title => {
   const text = literal(e);
   if (text !== undefined) return { title: text };
@@ -212,11 +194,6 @@ const titleOf = (e: ts.Expression | undefined, c: Ctx): Title => {
 
 type Satisfies = { readonly claims: readonly Claim[]; readonly title: string } | { readonly error: string };
 
-/**
- * The claims and the test title of `satisfies(refs, title?)`. A given title is a string literal and is used as written.
- * A generated title is the one the runner reports only while no other claim has the same description: otherwise a test
- * that passes that other claim at run time would produce the same title and count as evidence for this one.
- */
 const satisfiesOf = (call: ts.CallExpression, c: Ctx): Satisfies => {
   const refs = claimsOf(call.arguments[0], c);
   if ("error" in refs) return refs;
@@ -298,11 +275,6 @@ const visit = (node: ts.Node, c: Ctx): Found => {
 const childrenOf = (node: ts.Node, c: Ctx): readonly Found[] =>
   node.getChildren(c.sf).map((n) => visit(n, c));
 
-/**
- * Results are merged by test id, so tests of one file that share a full title cannot be told apart: a skipped twin
- * would lend its claim the other's pass. Every test call counts, with or without `satisfies`, and calls are told apart
- * by source position. When such a group declares a claim, its declarations are dropped and reported instead.
- */
 const rejectSharedTitles = (file: string, found: Found): AdapterDiscovery => {
   const groups = [...new Set(found.sites.map((s) => s.name))]
     .map((name) => found.sites.filter((s) => s.name === name).toSorted((a, b) => a.pos - b.pos))
@@ -322,7 +294,6 @@ const rejectSharedTitles = (file: string, found: Found): AdapterDiscovery => {
   };
 };
 
-/** Pure: static discovery over one file's text. `file` is the posix relative path. */
 export const discoverInSource = (file: string, text: string, handles: Handles): AdapterDiscovery => {
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, /\.(tsx|jsx)$/.test(file) ? ts.ScriptKind.TSX : undefined);
   return rejectSharedTitles(file, visit(sf, { file, sf, describes: [], handles, imports: importedNames(sf), namespaces: namespaceImports(sf) }));
@@ -342,7 +313,6 @@ const walk = async (dir: string): Promise<readonly string[]> => {
 
 export const toPosix = (p: string): string => p.split(sep).join("/");
 
-/** Test files under root, posix paths relative to root, sorted. */
 export const findTestFiles = (root: string): TaskEither<string, readonly string[]> =>
   TaskEither.fromPromise<readonly string[], string>(
     async () => (await walk(root)).map((f) => toPosix(relative(root, f))).sort(),

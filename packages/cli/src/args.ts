@@ -26,7 +26,7 @@ const sharedOptions = <T>(y: Argv<T>) =>
     .option("claim", {
       type: "string",
       array: true,
-      nargs: 1, // one value per occurrence, so `--claim a dir` does not swallow positionals
+      nargs: 1,
       requiresArg: true,
       describe: "Restrict the report to this claim id (repeatable)",
     })
@@ -41,7 +41,6 @@ const sharedOptions = <T>(y: Argv<T>) =>
       describe: "Project root (default: current directory)",
     });
 
-/** A fresh parser per call: yargs instances are stateful, and argv is bound at construction. */
 const cliFor = (argv: readonly string[]): Argv =>
   yargs([...argv])
     .scriptName("goldn")
@@ -52,7 +51,6 @@ const cliFor = (argv: readonly string[]): Argv =>
     .version(false)
     .exitProcess(false)
     .fail((message, error) => {
-      // Surface parse errors to `parseArgs` (which turns them into a `Left`) instead of printing and exiting.
       throw error ?? new Error(message);
     })
     .option("help", { alias: "h", type: "boolean", describe: "Show help" })
@@ -69,14 +67,12 @@ const cliFor = (argv: readonly string[]): Argv =>
     .strictCommands()
     .strict();
 
-/** Top-level help, or the options of one command (`goldn coverage --help`). */
 export const helpText = (command?: HelpCommand["command"]): Promise<string> =>
   cliFor(command === undefined ? [] : [command]).getHelp();
 
 const strings = (v: unknown): readonly string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 
-/** A repeated `--cwd` reaches us as an array (yargs-parser accumulates duplicates); the last one wins. */
 const cwdOf = (v: unknown): { readonly cwd?: string } => {
   const last = strings(Array.isArray(v) ? v : [v]).at(-1);
   return last === undefined ? {} : { cwd: last };
@@ -88,7 +84,7 @@ const toCommand = (parsed: Readonly<Record<string, unknown>>): Command => {
     ? { kind: "help", ...(name === "coverage" || name === "evidence" ? { command: name } : {}) }
     : name === "coverage"
       ? { kind: "coverage", claims: strings(parsed.claim), verbose: parsed.verbose === true, ...cwdOf(parsed.cwd) }
-      : // `strictCommands` rejects every other name before we get here.
+      :
         {
           kind: "evidence",
           paths: strings(parsed.paths),

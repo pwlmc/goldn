@@ -88,7 +88,7 @@ describe("describe", () => {
     expectTypeOf(c).toEqualTypeOf<Claim<"A declined payment marks the order as failed">>();
     expectTypeOf(claim("Standalone")).toEqualTypeOf<Claim<"Standalone">>();
     expectTypeOf(c).toExtend<Claim>();
-    // @ts-expect-error a claim is not typed with the description of another claim
+    // @ts-expect-error
     expectTypeOf(c).toEqualTypeOf<Claim<"another description">>();
   });
 });

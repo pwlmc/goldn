@@ -15,7 +15,6 @@ export type Io = {
   readonly cwd: () => string;
   readonly adapters: readonly Adapter[];
   readonly color?: boolean;
-  /** Clock in epoch milliseconds; defaults to `Date.now`. */
   readonly now?: () => number;
 };
 

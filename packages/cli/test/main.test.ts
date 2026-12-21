@@ -114,7 +114,7 @@ describe("main: coverage", () => {
   });
 
   it("prints the start time and how long the run took, read from the clock", async () => {
-    const start = new Date(2026, 11, 21, 15, 26, 30).getTime(); // local time, so the clock reads the same in any zone
+    const start = new Date(2026, 11, 21, 15, 26, 30).getTime();
     const ticks = [start, start + 554];
     const h = harness({ declarations: [broken] });
     await main(["coverage"], { ...h.io, now: () => ticks.shift() ?? 0 });

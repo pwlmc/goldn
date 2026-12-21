@@ -7,3 +7,11 @@ Write and edit every README (`README.md` and `packages/*/README.md`) and `CHANGE
 ```sh
 python3 .agents/skills/asd-ste100/scripts/ste-lint.py README.md CHANGELOG.md packages/*/README.md
 ```
+
+## Comments
+
+Do not write comments in code. This covers `//` comments, `/* */` blocks and JSDoc.
+
+A comment is allowed only when it refers to an external source, for example a bug report or a specification. Such a comment must contain a URL. If a comment has no URL, remove it.
+
+Two kinds of comment stay, because a tool needs them: the shebang line (`#!`) and directives such as `@ts-expect-error`. Do not add explanation text to a directive.

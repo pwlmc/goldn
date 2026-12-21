@@ -19,11 +19,9 @@ export const decl = (claimId: string, name: string): Declaration => ({
 export type FakeOptions = {
   readonly declarations: readonly Declaration[];
   readonly discoverFails?: boolean;
-  /** Receives the handles map passed to `discover`. */
   readonly onDiscover?: (handles: ReadonlyMap<string, Claim>) => void;
 };
 
-/** Test double: a static adapter returning fixed declarations. */
 export const fakeAdapter = (o: FakeOptions): Adapter => ({
   name: "fake",
   discover: (_root, handles) => {

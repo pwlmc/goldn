@@ -25,8 +25,6 @@ type Handle = { readonly file: string; readonly name: string; readonly member?: 
 const registered = (value: unknown): Claim | undefined => claims.find((c) => c === value);
 const isPlainObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && [Object.prototype, null].includes(Object.getPrototypeOf(value));
-// An exported claim is a handle named after its export. A plain exported object holds one handle per member that is a
-// claim, so `export const checkoutClaims = { failedPayment: checkout.claim("…") }` makes `checkoutClaims.failedPayment`.
 const handles = loaded.flatMap((l) =>
   l.exports.flatMap(([name, value]): readonly Handle[] => {
     const found = registered(value);
@@ -41,9 +39,6 @@ const handles = loaded.flatMap((l) =>
 );
 const failures = loaded.flatMap((l) => (l.failure === undefined ? [] : [l.failure]));
 
-// A claim belongs to the claims file that declared it: the innermost file of its call stack that is one of ours. A
-// file that imports another claims file therefore never takes the imported file's claims. Stack files are URLs and may
-// be symlink-resolved, so both sides are compared by real path.
 const canonical = (p: string): string => (existsSync(p) ? realpathSync(p) : p);
 const fileByRealPath = new Map(files.map((f) => [canonical(f), f] as const));
 const ownerOf = (c: Claim): string | undefined =>

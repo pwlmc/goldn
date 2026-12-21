@@ -2,9 +2,7 @@ import type { ClaimReport, ClaimStatus, Diagnostic, Report } from "@goldn/core";
 
 export type FormatOptions = {
   readonly color?: boolean;
-  /** List every claim with its tests. By default only the claims that need attention are expanded. */
   readonly verbose?: boolean;
-  /** Epoch milliseconds the run started at. With `durationMs`, adds the `Start at` and `Duration` lines. */
   readonly startedAt?: number;
   readonly durationMs?: number;
 };
@@ -17,21 +15,13 @@ const DIM = "90";
 
 type Tone = { readonly icon: string; readonly code: string };
 
-/**
- * What differs between the two commands. A status is a plain string here: the evidence view uses the claim
- * statuses, the static coverage view only knows `covered` and `uncovered`.
- */
 type View = {
   readonly title: string;
-  /** Worst first: a claims file takes the first status any of its claims has, and counts are listed in this order. */
   readonly order: readonly string[];
   readonly tone: Readonly<Record<string, Tone>>;
   readonly statusOf: (r: ClaimReport) => string;
-  /** The one status that needs no attention. */
   readonly ok: string;
-  /** Lines under a claim's header. */
   readonly detail: (paint: Paint, r: ClaimReport) => readonly string[];
-  /** Whether tests ran, so a claims file can show how long its tests took. */
   readonly timed: boolean;
 };
 
@@ -62,7 +52,6 @@ const testState = (r: ClaimReport, testId: string): string =>
 
 const branch = (i: number, count: number): string => (i === count - 1 ? "└─" : "├─");
 
-// `· reason` lines, then the tests as a tree: `├─ (vitest) ✔ test name [state] file`.
 const evidenceDetail = (paint: Paint, r: ClaimReport): readonly string[] => [
   ...r.reasons.map((reason) => `       ${paint(DIM, `· ${reason}`)}`),
   ...r.declarations.map((d, i) => {
@@ -72,7 +61,6 @@ const evidenceDetail = (paint: Paint, r: ClaimReport): readonly string[] => [
   }),
 ];
 
-// Nothing ran, so a test has no state and a claim has no reasons.
 const coverageDetail = (paint: Paint, r: ClaimReport): readonly string[] =>
   r.declarations.map(
     (d, i) => `     ${paint(DIM, `${branch(i, r.declarations.length)} (${d.framework})`)} ${d.name} ${paint(DIM, d.file)}`,
@@ -102,7 +90,6 @@ type FileGroup = { readonly file: string; readonly claims: readonly ClaimReport[
 
 const UNKNOWN_FILE = "(unknown file)";
 
-// Files keep the order their first claim appears in, claims keep report order inside a file.
 const groupByFile = (claims: readonly ClaimReport[]): readonly FileGroup[] =>
   claims.reduce<readonly FileGroup[]>((groups, r) => {
     const file = r.file ?? UNKNOWN_FILE;
@@ -116,7 +103,6 @@ const worst = (view: View, statuses: readonly string[]): string =>
 
 const fileStatus = (view: View, g: FileGroup): string => worst(view, g.claims.map(view.statusOf));
 
-/** Time the file's tests took: each test once, even when it backs several of the file's claims. */
 const fileDurationMs = (g: FileGroup): number | undefined => {
   const byTest = new Map(g.claims.flatMap((r) => r.evidence).map((e) => [e.testId, e.durationMs] as const));
   return byTest.size === 0 ? undefined : [...byTest.values()].reduce((sum, ms) => sum + ms, 0);
@@ -131,7 +117,6 @@ const clock = (epochMs: number): string => {
   return `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
 };
 
-// `✔ src/checkout.claim.ts (3 claims) 4ms`
 const fileLine = (view: View, paint: Paint, g: FileGroup): string => {
   const t = toneOf(view, fileStatus(view, g));
   const n = g.claims.length;
@@ -145,7 +130,6 @@ const claimBlock = (view: View, paint: Paint, r: ClaimReport): readonly string[]
   return [`    ${paint(t.code, `${t.icon} ${status}`)} ${r.claim.description} ${paint(DIM, `(${r.claim.id})`)}`, ...view.detail(paint, r)];
 };
 
-// Default: a file line, plus the claims that need attention. Verbose: every claim.
 const fileBlock = (view: View, paint: Paint, verbose: boolean) => (g: FileGroup): readonly string[] => [
   fileLine(view, paint, g),
   ...g.claims.filter((r) => verbose || view.statusOf(r) !== view.ok).flatMap((r) => claimBlock(view, paint, r)),
@@ -159,7 +143,6 @@ const diagnosticBlock = (paint: Paint, report: Report): readonly string[] =>
     ? []
     : ["", paint("1", `Diagnostics (${report.diagnostics.length})`), ...report.diagnostics.map((d) => paint(d.severity === "error" ? "31" : "33", diagnosticLine(d)))];
 
-// `1 failed | 19 passed (20)`: only statuses that occur, worst first.
 const counts = (view: View, paint: Paint, statuses: readonly string[]): string => {
   const parts = view.order.flatMap((s) => {
     const n = statuses.filter((x) => x === s).length;
@@ -190,11 +173,6 @@ const render = (view: View, report: Report, options: FormatOptions): string => {
   ].join("\n");
 };
 
-/** Claims by claims file, with each claim's evidence. */
 export const formatHuman = (report: Report, options: FormatOptions = {}): string => render(EVIDENCE_VIEW, report, options);
 
-/**
- * Static view: a claim is covered (some test declares it) or uncovered. Nothing ran, so tests carry no state and
- * the result statuses (passed, failed, inconclusive) do not exist here.
- */
 export const formatCoverage = (report: Report, options: FormatOptions = {}): string => render(COVERAGE_VIEW, report, options);

@@ -48,7 +48,6 @@ export const parseResults = (text: string): Either<string, readonly ExecutionRes
 
 const rank = (r: ExecutionResult): number => (r.state === "failed" ? 2 : r.state === "passed" ? 1 : 0);
 
-/** One result per testId in first-seen order; any failure wins (so a retried failure stays failed), then pass, then skipped. */
 export const mergeResults = (results: readonly ExecutionResult[]): readonly ExecutionResult[] => {
   const byId = new Map<string, ExecutionResult>();
   for (const r of results) {

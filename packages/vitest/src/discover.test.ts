@@ -462,7 +462,6 @@ describe("discoverInSource", () => {
   });
 
   describe("tests that share a full title", () => {
-    // Two claims may share a description (their ids differ), so a title generated from it would fit both of them.
     const sameWords: ReadonlyMap<string, Claim> = new Map([
       ["x.claim.ts#one", claim("t.one", "Same words")],
       ["x.claim.ts#two", claim("t.two", "Same words")],

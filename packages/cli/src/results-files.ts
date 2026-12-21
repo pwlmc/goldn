@@ -69,10 +69,6 @@ const load = async (root: string, paths: readonly string[]): Promise<LoadedResul
   };
 };
 
-/**
- * Reads and merges results files. `paths` are files or directories (scanned recursively for `*.json`),
- * relative to `root`; none means `goldn-results`. Bad files become `invalid-results` diagnostics; the rest are used.
- */
 export const loadResults = (root: string, paths: readonly string[]): TaskEither<string, LoadedResults> =>
   TaskEither.fromPromise(
     () => load(root, paths),

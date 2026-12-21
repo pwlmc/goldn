@@ -16,7 +16,6 @@ export const buildReport = (input: {
   readonly declarations: readonly Declaration[];
   readonly results: readonly ExecutionResult[];
   readonly diagnostics: readonly Diagnostic[];
-  /** Claims file (posix path relative to the project root) that defines each claim, when known. */
   readonly claimFiles?: ReadonlyMap<ClaimId, string>;
 }): Report => {
   const claims = input.claims.map((claim) => {

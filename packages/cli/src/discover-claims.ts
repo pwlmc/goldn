@@ -9,7 +9,6 @@ import type { Claim, ClaimId, Diagnostic } from "@goldn/core";
 export type ClaimDiscovery = {
   readonly claims: readonly Claim[];
   readonly handles: ReadonlyMap<string, Claim>;
-  /** Claims file (posix path relative to the root) that registered each claim id; the first one wins. */
   readonly claimFiles: ReadonlyMap<ClaimId, string>;
   readonly diagnostics: readonly Diagnostic[];
 };
@@ -23,7 +22,6 @@ type WorkerOutput = {
 
 const EXCLUDED: ReadonlySet<string> = new Set(["node_modules", "dist", ".git"]);
 const CLAIMS_FILE = /\.claim\.(ts|mts|js|mjs)$/;
-// Running from source (`.ts`) or from the bundled `dist/` (`.js`): the worker sits next to this module either way.
 const WORKER = fileURLToPath(
   new URL(import.meta.url.endsWith(".ts") ? "./claims-worker.ts" : "./claims-worker.js", import.meta.url),
 );
@@ -70,7 +68,6 @@ const posixRel = (root: string, file: string): string => relative(root, file).sp
 const toDiscovery = (root: string, out: WorkerOutput): ClaimDiscovery => ({
   claims: out.claims,
   handles: new Map(out.handles.map((h): readonly [string, Claim] => [handleKey(posixRel(root, h.file), h.name, h.member), h.claim])),
-  // `new Map` keeps the last entry for a key, so reverse to make the first registration win (as the registry does).
   claimFiles: new Map(
     out.owners
       .flatMap((o) => o.ids.map((id): readonly [ClaimId, string] => [id, posixRel(root, o.file)]))

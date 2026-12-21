@@ -12,7 +12,6 @@ const describeTitle = (title: unknown): string =>
     ? "satisfies() returns the test title and does not wrap a test function; write it(satisfies(claim), fn)"
     : `title must be a non-empty string, got ${typeof title === "string" ? "an empty string" : typeof title}`;
 
-/** Pure: every problem with the arguments of `satisfies`, claim references first, then the title. */
 const problemsOf = (refs: readonly unknown[], title: unknown): readonly string[] => {
   const ids = refs.filter(isHandle).map((h) => h.id);
   return [
@@ -34,14 +33,6 @@ const validate = (refs: readonly unknown[], title: unknown): Either<string, read
     : left<string, readonly Claim[]>(`satisfies(): ${problems.join("; ")}`);
 };
 
-/**
- * The title of a test that is responsible for the claims: `it(satisfies(claim), () => { … })`. Without `title` it is
- * generated from the claim descriptions (`titleOfClaims`); a given `title` is used as written.
- * Declaration only: nothing here marks a claim as passed. Goldn finds the declaration in the source, and the test's
- * result is matched to it by that title.
- *
- * The result is typed as the description for one claim without a title, and as the title when you pass a literal one.
- */
 export function satisfies<const D extends string>(claimRef: Claim<D>): D;
 export function satisfies<const T extends string>(claimRefs: Claim | readonly Claim[], title: T): T;
 export function satisfies(claimRefs: Claim | readonly Claim[], title?: string): string;

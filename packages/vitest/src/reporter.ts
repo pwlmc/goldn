@@ -34,10 +34,6 @@ export const outputPathOf = (root: string, pid: number, outputFile?: string): st
       ? outputFile
       : resolve(root, outputFile);
 
-/**
- * Vitest custom reporter: writes every test's normalized result to a results file.
- * Constructible with `new` (plain function returning the reporter object).
- */
 export default function GoldnReporter(options?: ReporterOptions) {
   // eslint-disable-next-line no-restricted-syntax
   const state = { root: process.cwd() };

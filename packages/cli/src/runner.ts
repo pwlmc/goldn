@@ -20,9 +20,7 @@ export type AnalyzeInput = {
   readonly root: string;
   readonly selection: Selection;
   readonly adapters: readonly Adapter[];
-  /** Already merged (one per test id); empty for static analysis. */
   readonly results: readonly ExecutionResult[];
-  /** Extra diagnostics (e.g. from reading results files). */
   readonly diagnostics?: readonly Diagnostic[];
 };
 

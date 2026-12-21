@@ -17,12 +17,6 @@ const testFilesIn = (dir: string): readonly string[] =>
     .filter((f) => f.endsWith(".test.ts") && !f.split("/").includes("node_modules"))
     .sort();
 
-/**
- * Workspace packages are published as `dist/`; here they run from source through the `goldn-source` export
- * condition: in vite (resolve/ssr conditions in the spawned config) and in Node (`NODE_OPTIONS`, set by
- * vitest.config.ts). Vitest ignores vite's conditions while loading a custom reporter, so these packages are
- * also externalized: loaded natively by Node, which does honour the condition.
- */
 const WORKSPACE_SOURCES = String.raw`/packages\/(core|vitest|cli)\/src\//`;
 
 const tempDirs: string[] = [];
@@ -30,18 +24,12 @@ afterEach(() => {
   tempDirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }));
 });
 
-/** A fresh temp directory owned by the current test; removed in `afterEach`. */
 const freshTempDir = (): string => {
   const dir = mkdtempSync(join(tmpdir(), "goldn-e2e-"));
   tempDirs.push(dir);
   return dir;
 };
 
-/**
- * Emulates the project's CI: one vitest process per test file, each writing its own results file via
- * the goldn reporter. Everything (vitest configs, results) lives in a fresh temp directory, never in `root`.
- * Returns the directory holding the results files. Vitest exits non-zero for failing tests; that is expected and ignored.
- */
 const runProjectTests = (root: string): string => {
   const temp = freshTempDir();
   const resultsDir = join(temp, "results");

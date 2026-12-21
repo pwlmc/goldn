@@ -1,6 +1,5 @@
 import { defineConfig } from "tsdown";
 
-// `claims-worker` is its own entry: the CLI runs it as a separate Node process.
 export default defineConfig({
   entry: {
     api: "src/api.ts",

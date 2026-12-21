@@ -34,7 +34,7 @@ const reportOf = (claims: readonly ClaimReport[], diagnostics: readonly Diagnost
 
 const kaput: Diagnostic = { severity: "error", code: "adapter-failure", message: "kaput" };
 
-const startedAt = new Date(2026, 11, 21, 15, 26, 30).getTime(); // local time, so the clock reads the same in any zone
+const startedAt = new Date(2026, 11, 21, 15, 26, 30).getTime();
 
 describe("formatHuman", () => {
   const report = reportOf([
@@ -81,7 +81,6 @@ describe("formatHuman", () => {
       "    ✔ passed desc of c.ok (c.ok)",
       "     └─ (vitest) ✔ test c.ok [passed] t.ts",
     ]);
-    // only the gap under the title and the one above the summary
     expect(lines.filter((l) => l === "")).toHaveLength(2);
   });
 
