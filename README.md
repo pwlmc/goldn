@@ -32,12 +32,16 @@ how much evidence supports each claim.
 
 ## Install
 
-Packages:
-
 ```sh
 npm install @goldn/cli @goldn/core   # the `goldn` command, and the claim API your *.claim.ts files import
 npm install @goldn/vitest            # the Vitest adapter (works with vitest >= 3)
 ```
+
+| Package                                | What it is                                                                                                          |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| [`@goldn/cli`](packages/cli)           | The `goldn` command (`coverage`, `evidence`) and its programmatic API.                                              |
+| [`@goldn/core`](packages/core)         | The claim API you write claims with, and the framework-neutral engine that adapters and tooling build on.           |
+| [`@goldn/vitest`](packages/vitest)     | The Vitest adapter: `satisfies`, a reporter that writes results files, and static discovery of declarations.        |
 
 To work on goldn itself, or to run the example project, build the packages once after `npm ci`:
 
@@ -52,9 +56,9 @@ Skill (for agents), via the [skills](https://github.com/vercel-labs/skills) CLI:
 npx skills add pwlmc/goldn
 ```
 
-## Tutorial
+## Guide
 
-Please check the example project in [`examples/checkout`](examples/checkout).
+This guide follows the example project in [`examples/checkout`](examples/checkout). Every option of the `goldn` command is in the [`@goldn/cli` README](packages/cli/README.md).
 
 ### Coverage
 
@@ -202,25 +206,7 @@ it(
 );
 ```
 
-## CLI
-
-The binary is `goldn` (`npx goldn <command>`). goldn never runs tests.
-
-```sh
-goldn coverage [--claim <id>]... [--verbose] [--cwd <dir>]            # static analysis: claims vs `satisfies` declarations
-goldn evidence [paths...] [--claim <id>]... [--verbose] [--cwd <dir>] # analyze results files
-goldn --help                                                          # also `goldn <command> --help`
-```
-
-- `goldn coverage` discovers claims and declarations; no results are read. Each claim is `covered` (a test declares it) or `uncovered`, and the report lists its tests without any run state, since nothing ran. Exit `1` if any claim is `uncovered` or an error diagnostic was raised, else `0`.
-- `goldn evidence` reads results files, merges them and reports. `paths` are files or directories (directories are scanned recursively for `*.json`); default is `goldn-results` under the root. Exit `1` if any claim is `failed` or `uncovered` or an error diagnostic was raised, else `0`. Finding no results files at all raises the error diagnostic `invalid-results`. The report is still printed: claims that have tests stay `declared` and claims without tests stay `uncovered`.
-- `--claim <id>` (repeatable) restricts the report to those claims; `--cwd <dir>` is the project root (default: process cwd); all paths are relative to it.
-- Both reports group claims by the claims file that defines them: one line per file (`✔ src/checkout.claim.ts (3 claims) 4ms`), then only the claims that need attention (`uncovered` for `coverage`; anything but `passed` for `evidence`). `--verbose` lists every claim with its tests. A summary like Vitest's closes the report: `Claim Files`, `Claims`, `Start at` and `Duration` (how long goldn took, not your tests). `evidence` shows how long each file's tests took; `coverage` runs nothing, so it has no per-file times.
-- Usage errors exit `2`.
-
-Claims are found in `**/*.claim.{ts,mts,js,mjs}`; tests in `**/*.{test,spec}.*`.
-
-### Statuses
+## Statuses
 
 | Status         | Meaning                                                                                                                               |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -288,76 +274,34 @@ report:
 
 `goldn evidence` scans directories recursively, so per-shard subdirectories work as they are. Results of one test found in several files (retries, duplicates across shards) are merged: any failure wins, otherwise any pass, otherwise the skip.
 
-## API
+## Claims API
 
-### `@goldn/core`: claims
+What a `*.claim.ts` file uses. Everything is imported from `@goldn/core`, and also from `@goldn/core/spec` without the engine.
 
-The claim-authoring API. Every `*.claim.ts` file imports it from `@goldn/core`. It is also available without the engine from `@goldn/core/spec`.
+| Export                             | Description                                                                                                                                                 |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `claim(description, options?)`     | Declares a claim (`options: { id? }`), registers it, and returns the `Claim` handle `{ id, description }`. The id defaults to `deriveClaimId(description)`. |
+| `claims(name, descriptions)`       | Declares a pack of claims: one claim per key, with the id `<name>.<key kebab-cased>`. Returns them by key, typed by the keys.                               |
+| `deriveClaimId(description)`       | Slug of the description: lowercase words joined by `-`, max 80 chars, `claim-` prefix if it does not start with a letter.                                   |
+| `isClaimId(s)`, `CLAIM_ID_PATTERN` | Explicit claim ids: dot-separated lowercase kebab-case segments, e.g. `checkout.successful-payment`.                                                        |
 
-| Export                                      | Description                                                                                                                                                 |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `claim(description, options?)`              | Declares a claim (`options: { id? }`), registers it, and returns the `Claim` handle `{ id, description }`. The id defaults to `deriveClaimId(description)`. |
-| `claims(name, descriptions)`                | Declares a pack of claims: one claim per key, with the id `<name>.<key kebab-cased>`. Returns them by key, typed by the keys.                               |
-| `registeredClaims()`                        | Snapshot of the claims registered in this process.                                                                                                          |
-| `deriveClaimId(description)`                | Slug of the description: lowercase words joined by `-`, max 80 chars, `claim-` prefix if it does not start with a letter.                                   |
-| `isClaimId(s)`, `CLAIM_ID_PATTERN`          | Explicit claim ids: dot-separated lowercase kebab-case segments, e.g. `checkout.successful-payment`.                                                        |
-| `validateClaim(u)`                          | Structural validation; accumulates all errors.                                                                                                              |
-| `claimsToJson(claims)`, `claimsFromJson(u)` | Serialize / parse claims.                                                                                                                                   |
+Types: `Claim`, `ClaimId`, `ClaimOptions`.
 
-Types: `Claim`, `ClaimId`, `ClaimOptions`, `Json`, `SpecError`.
+A claim can be exported by name or as the default export (`export default claim(…)`, `export default claims(…)`). The rest of `@goldn/core`, such as the registry, evidence and reports, is documented in the [package README](packages/core/README.md).
 
-### `@goldn/vitest`
+## Adapters
 
-| Export               | Description                                                                                                                                                 |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `satisfies(ids, fn)` | Wraps a test body and declares responsibility for one claim handle or an array of them. Validates handles when the test is collected. Never proves a claim. |
-| `vitestAdapter`      | `Adapter` that discovers `satisfies` declarations statically (`discover` only; it does not run tests).                                                      |
+An adapter connects a test framework to goldn: it finds which tests declare which claims, and a reporter writes the results of each test run to a results file. goldn does not run your tests, so the adapter is all that ties it to a framework.
 
-Reporter: `@goldn/vitest/reporter` default export, options `{ outputFile?: string }` (relative to the Vitest root; default `goldn-results/vitest-<pid>.json`). It records every test (`testId` = module path relative to the Vitest root `::` full name joined by `>`, plus claim ids) and writes a `ResultsFile` at the end of the run.
+### Vitest
 
-Declarations are found statically. Claims must be passed as handles that are named or default imports from a relative claims module (`import { failedPayment } from "./checkout.claim.ts"`, `import failedPayment from "./checkout.claim.ts"`) or members of a namespace import of one (`import * as checkout from "./checkout.claim.ts"`, then `checkout.failedPayment`), or keys of an imported claim pack (`checkoutClaims.failedPayment`, `checkoutClaims["needs-quotes"]`, `checkout.checkoutClaims.failedPayment`); a bracket key must be a string literal. Local (including a destructured pack key), package-imported, type-only or shadowed references are rejected. The module must be a `*.claim.ts` file, because those are the files goldn loads: a re-export from one (`barrel.claim.ts`) resolves, but a barrel such as `index.ts` is not loaded, so handles imported through it are reported as unknown claim handles. Test and `describe` titles must be string literals or the `description` of such a handle (`it(failedPayment.description, satisfies(failedPayment, …))`). Anything else raises an `unresolvable-declaration` diagnostic.
+[`@goldn/vitest`](packages/vitest) (Vitest 3 or later) provides:
 
-Tests of one file need distinct full titles (the `describe` titles plus the test title), because results are matched to declarations by title. Tests that share one raise a `duplicate-test-title` error when at least one of them declares a claim, and none of them counts as evidence. A test without `satisfies` counts too, because its result would merge into the declared test's. Two claims with the same description used as titles collide this way.
+- `satisfies(claim, fn)`, which links a test to the claim it is responsible for (see [Satisfying claims](#satisfying-claims));
+- a reporter, `@goldn/vitest/reporter`, which writes a results file per Vitest process (see [CI](#ci));
+- static discovery of those declarations, used by `goldn coverage` and `goldn evidence`.
 
-### `@goldn/core`: engine
-
-The framework-neutral engine. It also exports the claim API listed above.
-
-| Export                                                                                                 | Description                                                                                                               |
-| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `buildRegistry(sets)`                                                                                  | Registry of claims; reports invalid and duplicate claims as diagnostics.                                                  |
-| `resolveDeclarations(registry, decls)`                                                                 | Drops unknown claim references and dedupes repeated ones, with diagnostics.                                               |
-| `selectClaims(registry, selection)`                                                                    | Selects by claim ids (all claims when absent).                                                                            |
-| `collectEvidence(decls, results)`                                                                      | Pairs declarations with execution results.                                                                                |
-| `serializeResults(results)`, `parseResults(text)`, `mergeResults(results)`                             | Write a `ResultsFile` as JSON; parse one (`Either` of message or results); merge by `testId` (failed > passed > skipped). |
-| `evaluateClaim(claim, decls, evidence)`, `buildReport({ claims, declarations, results, diagnostics })` | Compute claim status and the full `Report`.                                                                               |
-
-Types: `Registry`, `Declaration`, `ExecutionResult`, `ResultsFile`, `Evidence`, `ClaimStatus`, `ClaimReport`, `Report`, `Selection`, `Diagnostic`, and `Adapter` — the interface a framework integration implements (`name` + `discover`).
-
-### `@goldn/cli/api`
-
-The programmatic API behind the `goldn` binary.
-
-`analyze({ root, selection, adapters, results })` runs the analysis pipeline over already-collected `ExecutionResult`s (an empty array gives the static view). It returns a lazy task: nothing executes until you call `.run()`, which resolves to a result that is either an error message or a `Report`.
-
-```ts
-import { vitestAdapter } from "@goldn/vitest";
-import { analyze, formatHuman } from "@goldn/cli/api";
-
-const result = await analyze({
-  root: "examples/checkout",
-  selection: {}, // or { claimIds: [...] }
-  adapters: [vitestAdapter],
-  results: [], // ExecutionResult[], e.g. from parseResults
-}).run();
-
-result.match(
-  (error) => console.error(`goldn: ${error}`), // e.g. unknown claim id
-  (report) => console.log(formatHuman(report)), // report.claims[].status, report.summary, report.diagnostics
-);
-```
-
-`formatHuman(report)` (the `evidence` output), `formatCoverage(report)` (the `coverage` output), `parseArgs(argv)` and `main(argv)` back the `goldn` binary.
+The rules for how a test may reference a claim, the reporter options and the exports are in the [`@goldn/vitest` README](packages/vitest/README.md). To support another framework, implement the `Adapter` type from `@goldn/core` ([how](packages/core/README.md#writing-an-adapter)).
 
 ## Skill
 

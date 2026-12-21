@@ -24,7 +24,7 @@
   "scripts": {
     "build": "tsdown",
     "prepublishOnly": "npm run build --prefix ../..",
-    "prepack": "node -e \"require('node:fs').copyFileSync('../../LICENSE', 'LICENSE')\" && node -e \"require('node:fs').copyFileSync('../../README.md', 'README.md')\" && node -e \"require('node:fs').copyFileSync('../../CHANGELOG.md', 'CHANGELOG.md')\""
+    "prepack": "node -e \"require('node:fs').copyFileSync('../../LICENSE', 'LICENSE')\" && node -e \"require('node:fs').copyFileSync('../../CHANGELOG.md', 'CHANGELOG.md')\""
   },
   "publishConfig": {
     "access": "public"

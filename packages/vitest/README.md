@@ -3,7 +3,7 @@
 The [Vitest](https://vitest.dev) adapter for [goldn](https://github.com/pwlmc/goldn). Requires `vitest` >= 3.
 
 ```sh
-npm install @goldn/core @goldn/vitest
+npm install @goldn/core @goldn/vitest   # @goldn/core is the claim API your *.claim.ts files import
 ```
 
 ## Link a test to a claim
@@ -23,7 +23,7 @@ describe("checkout", () => {
 });
 ```
 
-`satisfies` takes a claim handle, or an array of them, and declares that the test is responsible for it. A passing test is evidence for the claim, not proof. Handles must be named or default imports from a relative `*.claim.ts` module, members of a namespace import of one (`import * as claims from "./checkout.claim.ts"`, then `claims.failedPayment`), or keys of a claim pack made with `claims(name, { … })` (`checkoutClaims.failedPayment`, or `checkoutClaims["needs-quotes"]` for a key that is not an identifier). Test titles must be string literals or the `description` of such a handle, because `goldn coverage` finds them by static analysis:
+`satisfies` takes a claim handle, or an array of them, and declares that the test is responsible for it. A passing test is evidence for the claim, not proof. A claim's description can be the test title, so the two cannot drift apart:
 
 ```ts
 it(
@@ -34,7 +34,19 @@ it(
 );
 ```
 
-Tests in one file need distinct full titles (`describe` titles plus the test title). Tests that share one are reported as `duplicate-test-title` errors, and none of them counts as evidence, when at least one declares a claim. A test without `satisfies` counts too, and so do two claims with the same description used as titles.
+Tests in one file need distinct full titles (`describe` titles plus the test title), because results are matched to declarations by title. Tests that share one raise a `duplicate-test-title` error when at least one of them declares a claim, and none of them counts as evidence. A test without `satisfies` counts too, because its result would merge into the declared test's. Two claims with the same description used as titles collide this way.
+
+## Static discovery
+
+`goldn coverage` finds declarations statically, without running your tests, so a claim reference must be one it can resolve. Claims must be passed as handles that are:
+
+- named or default imports from a relative claims module: `import { failedPayment } from "./checkout.claim.ts"`, `import failedPayment from "./checkout.claim.ts"`;
+- members of a namespace import of one: `import * as checkout from "./checkout.claim.ts"`, then `checkout.failedPayment`;
+- keys of an imported claim pack made with `claims(name, { … })`: `checkoutClaims.failedPayment`, `checkout.checkoutClaims.failedPayment`, or `checkoutClaims["needs-quotes"]` for a key that is not an identifier (a bracket key must be a string literal).
+
+Local references (including a destructured pack key), package-imported, type-only and shadowed ones are rejected. The module must be a `*.claim.ts` file, because those are the files goldn loads: a re-export from one (`barrel.claim.ts`) resolves, but a barrel such as `index.ts` is not loaded, so handles imported through it are reported as unknown claim handles.
+
+Test and `describe` titles must be string literals or the `description` of such a handle (`it(failedPayment.description, satisfies(failedPayment, …))`). Anything else raises an `unresolvable-declaration` diagnostic.
 
 ## Write results files
 
@@ -54,6 +66,18 @@ By default the file is `goldn-results/vitest-<pid>.json` under the Vitest root. 
 reporters: ["default", ["@goldn/vitest/reporter", { outputFile: `goldn-results/${process.env.GOLDN_SHARD}.json` }]],
 ```
 
-See the [main README](https://github.com/pwlmc/goldn#readme) for the full workflow.
+For a complete CI setup, see [CI](https://github.com/pwlmc/goldn#ci) in the main README.
+
+## API
+
+| Export                           | Description                                                                                                                                                 |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `satisfies(handles, fn)`         | Wraps a test body and declares responsibility for one claim handle or an array of them. Validates the handles when the test is collected. Never proves a claim. |
+| `vitestAdapter`                  | The `Adapter` that discovers `satisfies` declarations statically (`discover` only; it does not run tests). `goldn` uses it.                                  |
+| `@goldn/vitest/reporter`         | The reporter (default export). Option `{ outputFile?: string }`, relative to the Vitest root; default `goldn-results/vitest-<pid>.json`. A pid is only unique on one machine, so set `outputFile` for separate CI jobs. |
+
+The reporter records every test (`testId` is the module path relative to the Vitest root, `::`, and the full name joined by ` > `, plus the claim ids the test actually passed to `satisfies`) and writes a `ResultsFile` at the end of the run.
+
+See the [guide](https://github.com/pwlmc/goldn#guide) in the main README for the full workflow.
 
 MIT
