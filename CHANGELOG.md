@@ -4,6 +4,19 @@ This file lists all notable changes to `@goldn/core`, `@goldn/vitest` and `@gold
 
 ## Next release
 
+### Added
+
+- `@goldn/core`: `scope.should(expected, { id? })` declares a claim as a sentence. The description is the scope descriptions, `should`, and the expected text. For example, `describe("Checkout").should("mark the order as paid")` has the description `Checkout should mark the order as paid`. The id is the scope id plus a slug of the expected text. `id` sets the last segment of the id.
+- `@goldn/core`: `.when(condition)` on a claim from `should` returns a new claim with the condition added. The description gets ` when <condition>`, and the id slug gets the condition. Repeated `.when()` calls merge their conditions with " and ". The id stays pinned if you set `id` on `should`.
+- `@goldn/core`: only the last claim of a chain is a claim. A claim that you extend with `.when()` is not a claim. If you export it and a test refers to it, goldn reports a handle that is not a known claim. Do not pin an `id` on a base that you extend into two claims, because both claims get the same id.
+- `@goldn/core`: the types `Expectation` and `ExpectationText` are new. `Scope` has a type parameter for its subject.
+
+### Changed
+
+- `@goldn/core`: `registeredClaims()` leaves out a claim that you extended with `.when()`.
+- `@goldn/core`: `describe()` and `scope.describe()` infer the subject as a literal type. An editor shows the whole sentence of a claim when you hover over it.
+- `scope.claim` and `claim` stay as the form for free text. Their description has no subject added.
+
 ## [0.4.0] - 2026-12-21
 
 ### Breaking

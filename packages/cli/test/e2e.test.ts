@@ -78,9 +78,9 @@ const statusesOf = (out: string): readonly string[] =>
   });
 
 const failedId = "checkout.failed-payment";
-const successId = "checkout.an-approved-payment-marks-the-order-as-paid";
-const formatId = "checkout.order-totals-are-formatted-as-dollars-with-two-decimals";
-const refundId = "checkout.a-paid-order-can-be-refunded";
+const successId = "checkout.mark-the-order-as-paid-when-the-payment-is-approved";
+const formatId = "checkout.format-order-totals-as-dollars-with-two-decimals";
+const refundId = "checkout.refund-the-order-when-the-order-is-paid-and-a-refund-is-requested";
 
 describe("e2e: project test processes write results, goldn analyzes them", () => {
   it("failing fixture: the failing test fails its claim", async () => {
@@ -194,6 +194,22 @@ describe("e2e: project test processes write results, goldn analyzes them", () =>
       ].toSorted(),
     );
     expect(r.out).toMatch(/^ {2}○ scopes\.claim\.ts \(5 claims\) \d+ms$/m);
+    expect(r.code).toBe(1);
+  }, 60_000);
+
+  it("should/when chains: only the last node of a chain is a claim, so a shared base is neither reported nor uncovered", async () => {
+    const root = fixtureRoot("chains");
+    const resultsDir = runProjectTests(root);
+    const r = await cli(["evidence", resultsDir, "--cwd", root, "--verbose"]);
+    expect(r.out).not.toContain("unresolvable-declaration");
+    expect(statusesOf(r.out).toSorted()).toEqual(
+      [
+        "checkout.fail-the-order-when-the-card-is-expired-and-the-retry-limit-is-reached=passed",
+        "checkout.fail-the-order-when-the-payment-is-declined=passed",
+        "checkout.keep-the-cart=uncovered",
+      ].toSorted(),
+    );
+    expect(r.out).toMatch(/^ {2}○ chains\.claim\.ts \(3 claims\) \d+ms$/m);
     expect(r.code).toBe(1);
   }, 60_000);
 

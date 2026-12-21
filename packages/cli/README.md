@@ -30,7 +30,7 @@ For what each claim status means, see [Statuses](https://github.com/pwlmc/goldn/
 
 ## Report layout
 
-Both reports group claims by the claims file that defines them. Each file has one line (`✔ src/checkout.claim.ts (3 claims) 4ms`). Only the claims that need attention follow (`uncovered` for `coverage`, anything but `passed` for `evidence`). `--verbose` lists every claim with its tests.
+Both reports group claims by the claims file that defines them. Each file has one line (`✔ src/checkout.claim.ts (4 claims) 4ms`). Only the claims that need attention follow (`uncovered` for `coverage`, anything but `passed` for `evidence`). `--verbose` lists every claim with its tests.
 
 A summary like the one in Vitest closes the report: `Claim Files`, `Claims`, `Start at` and `Duration` (how long goldn took, not your tests). `evidence` shows how long the tests of each file took. It counts a test once, even when the test backs several claims of the file. `coverage` runs nothing, so it has no per-file times.
 

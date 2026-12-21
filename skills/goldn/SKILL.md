@@ -16,7 +16,7 @@ A test declaring a claim is NOT proof the claim holds. A `passed` claim means it
 
 ## Packages
 
-- `@goldn/core`: `claims`, `claim`.
+- `@goldn/core`: `describe` (with `should`, `when`, `claim`), `claim`.
 - `@goldn/vitest`: `satisfies`.
 - `@goldn/vitest/reporter`: Vitest reporter writing results files (`goldn-results/vitest-<pid>.json` by default; option `outputFile`).
 - `goldn` CLI (never runs tests): `goldn coverage` (static: claims vs declarations) and `goldn evidence [paths...]` (analyze results files, default `goldn-results`); both take `[--claim <id>]... [--verbose] [--cwd <dir>]`. Both group claims by the claims file that defines them (one line per file, like Vitest) and expand only the claims that need attention; `--verbose` expands every claim with its tests.
@@ -44,24 +44,31 @@ import { describe } from "@goldn/core";
 const clamp = describe("clamp");
 
 export const clampClaims = {
-  belowMin: clamp.claim("clamp returns `min` when the value is below `min`.", { id: "below-min" }), // id: clamp.below-min
-  invalidRange: clamp.claim("clamp throws `RangeError` when `min` is greater than `max`.", { id: "invalid-range" }),
+  belowMin: clamp.should("return `min`", { id: "below-min" }).when("the value is below `min`"),
+  invalidRange: clamp.should("throw `RangeError`", { id: "invalid-range" }).when("`min` is greater than `max`"),
 };
 ```
 
-`describe(description, { id? })` is the main form. It opens a scope. Each claim declared with `scope.claim(description, { id? })` gets the id `<scope>.<claim>`, and `scope.describe(…)` opens a scope in a scope, to any depth. For a claim that is not in a scope, use `claim(description, { id? })`:
+`describe(subject, { id? })` opens a scope, and `scope.describe(…)` opens a scope in a scope, to any depth. `scope.should(expected, { id? })` declares a claim. `.when(condition)` on it returns a new claim with the condition added. Repeated `.when()` calls merge their conditions with " and ".
+
+- Description: `<scope descriptions joined with spaces> should <expected>`, then ` when <c1> and <c2>` with conditions. The claim `belowMin` reads: clamp should return `min` when the value is below `min`.
+- Id: the scope id plus a slug of `<expected> when <c1> and <c2>`. The subject is the prefix, so it is not in the slug. `{ id }` on `should` sets the last segment, and it stays when `.when()` extends the claim (`clamp.below-min`).
+- Only the LAST node of a chain is a claim. A claim that you extend with `.when()` is not a claim. A shared base that you extend into two claims gives two claims. Do not export such a base, because a test that refers to it gets "not a known claim handle". Do not pin `id` on it, because both claims get the same id.
+- Claims are plain data `{ id, description }`.
+
+For an invariant or wording that does not fit `should`, use free text. `scope.claim(description, { id? })` declares a claim in a scope, and its description has no subject added. For a claim that is not in a scope, use `claim(description, { id? })`:
 
 ```ts
 import { claim } from "@goldn/core";
 
 export const nonNegative = claim("clamp never returns a negative value for a non-negative range.", {
-  id: "magic.clamp.non-negative", // optional; derived from the description when omitted
+  id: "magic.clamp.non-negative",
 });
 ```
 
 Rules:
 - Description: one observable behavior, falsifiable by a test. Behavior, not implementation. No claims about private helpers or call order unless observable.
-- Claim id: a scope adds one segment (`deriveClaimId(description)`, or its `id`) to the ids of its claims, and a nested scope adds another. A claim adds its last segment the same way. In a scope, `id` is one segment after the scope prefix. For `claim()`, `id` is the whole id and defaults to `deriveClaimId(description)` (lowercase words joined by `-`, max 80 chars). Rewording a description that goes into an id changes the id, so set an explicit `id` when the claim is referenced from CI, `--claim` or history, or likely to be reworded. Ids are the link; changing one breaks traceability. Ids follow the id format: dot-separated lowercase kebab-case segments (`^[a-z][a-z0-9]*(-[a-z0-9]+)*(\.…)*$`). A standalone explicit id starts with the file or feature name.
+- Claim id: a scope adds one segment (`deriveClaimId(description)`, or its `id`) to the ids of its claims, and a nested scope adds another. A claim adds its last segment the same way (for `should`, a slug of `<expected> when <conditions>`). In a scope, `id` is one segment after the scope prefix. For `claim()`, `id` is the whole id and defaults to `deriveClaimId(description)` (lowercase words joined by `-`, max 80 chars). Rewording a description that goes into an id changes the id, so set an explicit `id` when the claim is referenced from CI, `--claim` or history, or likely to be reworded. Ids are the link; changing one breaks traceability. Ids follow the id format: dot-separated lowercase kebab-case segments (`^[a-z][a-z0-9]*(-[a-z0-9]+)*(\.…)*$`). A standalone explicit id starts with the file or feature name.
 - Claims register when the file is loaded; `export` a claim, or a plain object that holds claims, to use it as a handle in tests (`it(satisfies(clampClaims.belowMin), fn)`). String ids are not accepted by `satisfies`. Keep it short enough to read in one sitting.
 - Tests must import claim handles from a relative claims module: by name (`import { x } from "./m.claim.ts"`), the default export (`import x from "./m.claim.ts"`, for `export default claim(…)` or `export default { … }`), or as members of a namespace import (`import * as m from "./m.claim.ts"`, then `m.x`). For an exported object of claims, reference a member (`clampClaims.belowMin`, `clampClaims["below-min"]` for a name that is not an identifier, also `m.clampClaims.belowMin`); a bracket name must be a string literal, and destructuring the object is a local declaration and is rejected. Import from a `*.claim.ts` module (a re-export from one resolves; an `index.ts` barrel is not loaded, so it fails as an unknown handle). Local or shadowed references are rejected by static discovery.
 
@@ -88,6 +95,7 @@ describe("clamp", () => {
 Rules:
 - One test may satisfy several claims (`it(satisfies([a, b]), fn)`); one claim may have several tests.
 - Generated title: for one claim it is the description as written. For an array, the descriptions are joined with " and ", and each one after the first starts with a lowercase letter (a first word with another capital letter, such as `API`, keeps its case).
+- For two or more builder claims, give an explicit title, because the generated title repeats the subject: `satisfies([a, b], "Clamp handles both cases")`.
 - The optional second argument is a string literal. It is the title, and nothing is generated.
 - goldn refuses a generated title when ANOTHER claim has the same description. Give `satisfies()` an explicit title.
 - `describe` titles must be string literals.

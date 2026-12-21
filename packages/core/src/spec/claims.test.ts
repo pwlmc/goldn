@@ -93,6 +93,81 @@ describe("describe", () => {
   });
 });
 
+describe("should/when", () => {
+  it("builds the description from the scope, the expectation and the conditions, and the id from the scope prefix and the expectation", () => {
+    const checkout = scoped("Checkout");
+    const c = checkout.should("mark the order as paid").when("the payment is approved");
+    expect(c.description).toBe("Checkout should mark the order as paid when the payment is approved");
+    expect(c.id).toBe("checkout.mark-the-order-as-paid-when-the-payment-is-approved");
+    expect(isClaimId(c.id)).toBe(true);
+  });
+
+  it("needs no condition", () => {
+    const c = scoped("Checkout").should("format totals as dollars");
+    expect(c).toEqual({ id: "checkout.format-totals-as-dollars", description: "Checkout should format totals as dollars" });
+  });
+
+  it("merges repeated when() conditions with 'and', in call order", () => {
+    const c = scoped("Checkout").should("fail the order").when("a payment is declined").when("the card is expired");
+    expect(c.description).toBe("Checkout should fail the order when a payment is declined and the card is expired");
+    expect(c.id).toBe("checkout.fail-the-order-when-a-payment-is-declined-and-the-card-is-expired");
+  });
+
+  it("joins every nested scope description into the subject, and every id into the prefix", () => {
+    const c = scoped("Checkout").describe("Payment").describe("Card").should("reject an expired card");
+    expect(c.description).toBe("Checkout Payment Card should reject an expired card");
+    expect(c.id).toBe("checkout.payment.card.reject-an-expired-card");
+  });
+
+  it("pins the last id segment, and keeps it when the claim gets a condition", () => {
+    const base = scoped("Pin").should("fail", { id: "failed" });
+    expect(base.id).toBe("pin.failed");
+    expect(base.when("a payment is declined").id).toBe("pin.failed");
+  });
+
+  it("keeps only the last node of a chain registered", () => {
+    const base = scoped("Sup").should("fail");
+    const declined = base.when("declined");
+    const expired = base.when("expired");
+    const both = declined.when("expired");
+    const ids = registeredClaims().map((c) => c.id);
+    expect(ids).not.toContain(base.id);
+    expect(ids).not.toContain(declined.id);
+    expect(ids).toContain(expired.id);
+    expect(ids).toContain(both.id);
+  });
+
+  it("never changes the claim that it extends", () => {
+    const base = scoped("Imm").should("fail");
+    const extended = base.when("declined");
+    expect(base).toEqual({ id: "imm.fail", description: "Imm should fail" });
+    expect(extended).not.toBe(base);
+  });
+
+  it("is plain data to JSON, to equality and to a plain-object scan, with when() hidden", () => {
+    const c = scoped("Plain").should("fail").when("declined");
+    expect(Object.keys(c)).toEqual(["id", "description"]);
+    expect(JSON.parse(JSON.stringify(c))).toEqual({ id: c.id, description: c.description });
+    expect(Object.isFrozen(c)).toBe(true);
+  });
+
+  it("records the calling file for every node of a chain", () => {
+    const first = scoped("Site").should("fail");
+    const second = first.when("declined");
+    expect(claimSites(first)[0]).toMatch(/claims\.test\.ts$/);
+    expect(claimSites(second)[0]).toMatch(/claims\.test\.ts$/);
+  });
+
+  it("types the whole sentence as a literal through scopes, expectations and conditions", () => {
+    const c = scoped("Checkout").describe("Payment").should("fail the order").when("a payment is declined").when("the card is expired");
+    expectTypeOf(c.description).toEqualTypeOf<"Checkout Payment should fail the order when a payment is declined and the card is expired">();
+    expectTypeOf(scoped("Checkout").should("pay")).toExtend<Claim<"Checkout should pay">>();
+    expectTypeOf(c).toExtend<Claim>();
+    // @ts-expect-error
+    expectTypeOf(c.description).toEqualTypeOf<"Checkout Payment should fail the order">();
+  });
+});
+
 describe("handleKey", () => {
   it("is `<file>#<export>` for an exported claim", () => {
     expect(handleKey("src/x.claim.ts", "failedPayment")).toBe("src/x.claim.ts#failedPayment");

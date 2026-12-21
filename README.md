@@ -69,7 +69,7 @@ This guide follows the example project in [`examples/checkout`](examples/checkou
 
 ### Writing claims
 
-A claims file states what must be true. Use `describe` to open a scope, and `claim` to declare a claim in it. This is [`examples/checkout/src/checkout.claim.ts`](examples/checkout/src/checkout.claim.ts):
+A claims file states what must be true. Use `describe` to open a scope. Then use `should` to state what the subject must do, and `when` to add a condition. This is [`examples/checkout/src/checkout.claim.ts`](examples/checkout/src/checkout.claim.ts):
 
 ```ts
 import { describe } from "@goldn/core";
@@ -77,22 +77,35 @@ import { describe } from "@goldn/core";
 const checkout = describe("Checkout");
 
 export const checkoutClaims = {
-  successfulPayment: checkout.claim("An approved payment marks the order as paid"),
-  failedPayment: checkout.claim("A declined payment marks the order as failed", { id: "failed-payment" }),
-  totalFormatting: checkout.claim("Order totals are formatted as dollars with two decimals"),
-  refund: checkout.claim("A paid order can be refunded"),
+  successfulPayment: checkout
+    .should("mark the order as paid")
+    .when("the payment is approved"),
+  failedPayment: checkout
+    .should("mark the order as failed", { id: "failed-payment" })
+    .when("the payment is declined"),
+  totalFormatting: checkout.should(
+    "format order totals as dollars with two decimals",
+  ),
+  refund: checkout
+    .should("refund the order")
+    .when("the order is paid")
+    .when("a refund is requested"),
 };
 ```
 
-The scope `Checkout` adds `checkout.` to the id of each claim in it. The claim `failedPayment` sets `id: "failed-payment"`, so its id is `checkout.failed-payment`. The other claims derive their ids from their descriptions, for example `checkout.a-paid-order-can-be-refunded`. If you reword a derived description, the id changes. Set `id` to keep an id stable.
+Each claim reads as one sentence. The first claim is `Checkout should mark the order as paid when the payment is approved`. Each `when` adds a condition, and conditions join with `and`.
+
+The scope `Checkout` adds `checkout.` to the id of each claim in it. The rest of the id comes from the sentence, so the first claim has the id `checkout.mark-the-order-as-paid-when-the-payment-is-approved`. The claim `failedPayment` sets `id: "failed-payment"`, so its id is `checkout.failed-payment`. If you reword a claim that has a derived id, the id changes. Set `id` to keep an id stable.
 
 A scope can contain other scopes. Each level adds one part to the id:
 
 ```ts
-const payments = checkout.describe("Payments"); // ids start with checkout.payments.
+const payments = checkout.describe("Payments");
 ```
 
-For a claim that is not in a scope, use `claim(description, { id? })`.
+The ids in `payments` start with `checkout.payments.`.
+
+For a claim that does not fit this form, use `scope.claim(description, { id? })`. It takes free text and adds no subject. Outside a scope, use `claim(description, { id? })`.
 
 The full claims API is in [`@goldn/core`](packages/core/README.md#writing-claims).
 
@@ -109,13 +122,19 @@ import { checkoutClaims } from "./checkout.claim.ts";
 import { newOrder, processPayment } from "./checkout.ts";
 
 describe("checkout", () => {
-  it(satisfies([checkoutClaims.successfulPayment, checkoutClaims.failedPayment]), () => {
-    const paid = processPayment(newOrder("o-1", 1999), "approved");
-    expect(paid.status).toBe("paid");
+  it(
+    satisfies(
+      [checkoutClaims.successfulPayment, checkoutClaims.failedPayment],
+      "Checkout processes approved and declined payments",
+    ),
+    () => {
+      const paid = processPayment(newOrder("o-1", 1999), "approved");
+      expect(paid.status).toBe("paid");
 
-    const failed = processPayment(newOrder("o-2", 1999), "declined");
-    expect(failed.status).toBe("failed");
-  });
+      const failed = processPayment(newOrder("o-2", 1999), "declined");
+      expect(failed.status).toBe("failed");
+    },
+  );
 
   it.skip(satisfies(checkoutClaims.totalFormatting), () => {
     expect(true).toBe(true);
@@ -133,12 +152,12 @@ npx goldn coverage --cwd examples/checkout
 goldn coverage (static analysis: no tests were run)
 
   ○ src/checkout.claim.ts (4 claims)
-    ○ uncovered A paid order can be refunded (checkout.a-paid-order-can-be-refunded)
+    ○ uncovered Checkout should refund the order when the order is paid and a refund is requested (checkout.refund-the-order-when-the-order-is-paid-and-a-refund-is-requested)
 
  Claim Files  1 uncovered (1)
       Claims  1 uncovered | 3 covered (4)
-    Start at  17:20:15
-    Duration  89ms
+    Start at  20:55:29
+    Duration  86ms
 ```
 
 In this example, no test satisfies the refund claim, so it is uncovered. The skipped test still covers the totals claim, because `goldn coverage` reads your test files and does not run them. It only shows that tests exist.
@@ -166,16 +185,16 @@ npx goldn evidence --cwd examples/checkout
 goldn evidence
 
   ○ src/checkout.claim.ts (4 claims) 1ms
-    ◌ inconclusive Order totals are formatted as dollars with two decimals (checkout.order-totals-are-formatted-as-dollars-with-two-decimals)
-       · skipped tests: src/checkout.test.ts::checkout > Order totals are formatted as dollars with two decimals
-     └─ (vitest) ↓ checkout > Order totals are formatted as dollars with two decimals [inconclusive] src/checkout.test.ts
-    ○ uncovered A paid order can be refunded (checkout.a-paid-order-can-be-refunded)
+    ◌ inconclusive Checkout should format order totals as dollars with two decimals (checkout.format-order-totals-as-dollars-with-two-decimals)
+       · skipped tests: src/checkout.test.ts::checkout > Checkout should format order totals as dollars with two decimals
+     └─ (vitest) ↓ checkout > Checkout should format order totals as dollars with two decimals [inconclusive] src/checkout.test.ts
+    ○ uncovered Checkout should refund the order when the order is paid and a refund is requested (checkout.refund-the-order-when-the-order-is-paid-and-a-refund-is-requested)
        · no test declares this claim
 
  Claim Files  1 uncovered (1)
       Claims  1 uncovered | 1 inconclusive | 2 passed (4)
-    Start at  17:20:16
-    Duration  88ms
+    Start at  20:55:31
+    Duration  82ms
 ```
 
 Unlike `goldn coverage`, `goldn evidence` uses the results of your test runs. It sets each claim to `passed`, `failed` or `inconclusive`. Without results, claims that have tests stay `declared`, and claims without tests stay `uncovered`. For the meaning of each status, see [Statuses](packages/core/README.md#statuses). To collect results from parallel CI jobs, see [CI](packages/vitest/README.md#ci).

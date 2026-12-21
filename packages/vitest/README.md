@@ -23,7 +23,7 @@ describe("checkout", () => {
 `satisfies(claims, title?)` returns the title of the test. It declares that the test is responsible for one claim or for an array of claims. A passing test is evidence for the claim, not proof.
 
 - For one claim, the title is the description of the claim, as written.
-- For an array, the title joins the descriptions with " and ". Each description after the first starts with a lowercase letter: `An approved payment marks the order as paid and a declined payment marks the order as failed`. A first word with another capital letter, such as `API`, keeps its case.
+- For an array, the title joins the descriptions with " and ". Each description after the first starts with a lowercase letter: `Checkout should mark the order as paid when the payment is approved and checkout should mark the order as failed when the payment is declined`. Builder claims repeat the subject, so give an explicit title for two or more claims: `satisfies([a, b], "Checkout processes approved and declined payments")`. A first word with another capital letter, such as `API`, keeps its case.
 - With the optional second argument, that string is the title and goldn generates nothing: `it(satisfies(checkoutClaims.failedPayment, "Declined payments fail the order"), () => { ... })`. It must be a string literal.
 
 Modifiers work as usual: `it.only`, `it.skip`, `it.todo` and `test(...)`.

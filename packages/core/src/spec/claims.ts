@@ -2,10 +2,12 @@ import type { Claim, ClaimId, ClaimOptions, Scope, ScopeOptions } from "./types.
 
 const REGISTRY_KEY = Symbol.for("goldn.claims");
 const SITES_KEY = Symbol.for("goldn.claim-sites");
+const SUPERSEDED_KEY = Symbol.for("goldn.claim-superseded");
 
 type Holder = {
   [REGISTRY_KEY]?: Claim[];
   [SITES_KEY]?: WeakMap<Claim, readonly string[]>;
+  [SUPERSEDED_KEY]?: WeakSet<Claim>;
 };
 
 const registry = (): Claim[] => {
@@ -16,6 +18,11 @@ const registry = (): Claim[] => {
 const siteTable = (): WeakMap<Claim, readonly string[]> => {
   const g = globalThis as Holder;
   return (g[SITES_KEY] ??= new WeakMap());
+};
+
+const supersededSet = (): WeakSet<Claim> => {
+  const g = globalThis as Holder;
+  return (g[SUPERSEDED_KEY] ??= new WeakSet());
 };
 
 const STACK_DEPTH = 64;
@@ -51,7 +58,7 @@ export const deriveClaimId = (description: string): ClaimId => {
   return /^[a-z]/.test(slug) ? slug : `claim-${slug}`.replace(/-+$/g, "");
 };
 
-const register = <D extends string>(c: Claim<D>, sites: readonly string[]): Claim<D> => {
+const register = <C extends Claim>(c: C, sites: readonly string[]): C => {
   registry().push(c);
   siteTable().set(c, sites);
   return c;
@@ -62,16 +69,53 @@ export const claim = <const D extends string>(description: D, options?: ClaimOpt
 
 const joinId = (prefix: ClaimId, segment: ClaimId): ClaimId => `${prefix}.${segment}`;
 
-const scopeOf = (prefix: ClaimId): Scope => {
-  const scopedClaim = <const D extends string>(description: D, options?: ClaimOptions): Claim<D> =>
-    register({ id: joinId(prefix, options?.id ?? deriveClaimId(description)), description }, callerFiles(scopedClaim));
-  const nested = (description: string, options?: ScopeOptions): Scope =>
-    scopeOf(joinId(prefix, options?.id ?? deriveClaimId(description)));
-  return Object.freeze({ describe: nested, claim: scopedClaim });
+type Link = Claim & { readonly when: (condition: string) => Link };
+
+type Chain = {
+  readonly prefix: ClaimId;
+  readonly subject: string;
+  readonly expected: string;
+  readonly conditions: readonly string[];
+  readonly pinned: ClaimId | undefined;
 };
 
-export const describe = (description: string, options?: ScopeOptions): Scope =>
-  scopeOf(options?.id ?? deriveClaimId(description));
+const behaviour = (chain: Chain): string =>
+  chain.conditions.length === 0 ? chain.expected : `${chain.expected} when ${chain.conditions.join(" and ")}`;
+
+const withWhen = (c: Claim, when: Link["when"]): Link =>
+  Object.defineProperty(c, "when", { value: when, enumerable: false }) as Link;
+
+const link = (chain: Chain, above: (...args: never[]) => unknown): Link => {
+  const text = behaviour(chain);
+  const when = (condition: string): Link => {
+    const next = link({ ...chain, conditions: [...chain.conditions, condition] }, when);
+    supersededSet().add(self);
+    return next;
+  };
+  const self: Link = register(
+    Object.freeze(
+      withWhen(
+        { id: joinId(chain.prefix, chain.pinned ?? deriveClaimId(text)), description: `${chain.subject} should ${text}` },
+        when,
+      ),
+    ),
+    callerFiles(above),
+  );
+  return self;
+};
+
+const scopeOf = <S extends string>(prefix: ClaimId, subject: S): Scope<S> => {
+  const scopedClaim = <const D extends string>(description: D, options?: ClaimOptions): Claim<D> =>
+    register({ id: joinId(prefix, options?.id ?? deriveClaimId(description)), description }, callerFiles(scopedClaim));
+  const nested = <const N extends string>(description: N, options?: ScopeOptions): Scope<`${S} ${N}`> =>
+    scopeOf(joinId(prefix, options?.id ?? deriveClaimId(description)), `${subject} ${description}` as const);
+  const should = (expected: string, options?: ClaimOptions): Link =>
+    link({ prefix, subject, expected, conditions: [], pinned: options?.id }, should);
+  return Object.freeze({ describe: nested, claim: scopedClaim, should: should as Scope<S>["should"] });
+};
+
+export const describe = <const S extends string>(description: S, options?: ScopeOptions): Scope<S> =>
+  scopeOf(options?.id ?? deriveClaimId(description), description);
 
 const lowerFirst = (text: string): string => {
   const word = text.split(/\s/, 1)[0] ?? "";
@@ -87,6 +131,6 @@ const MEMBER_SEPARATOR = "\uD800";
 export const handleKey = (file: string, exportName: string, member?: string): string =>
   member === undefined ? `${file}#${exportName}` : `${file}#${exportName}${MEMBER_SEPARATOR}${member}`;
 
-export const registeredClaims = (): readonly Claim[] => [...registry()];
+export const registeredClaims = (): readonly Claim[] => registry().filter((c) => !supersededSet().has(c));
 
 export const claimSites = (c: Claim): readonly string[] => siteTable().get(c) ?? [];
