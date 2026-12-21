@@ -57,20 +57,20 @@ export const deriveClaimId = (description: string): ClaimId => {
   return /^[a-z]/.test(slug) ? slug : `claim-${slug}`.replace(/-+$/g, "");
 };
 
-const register = (c: Claim, sites: readonly string[]): Claim => {
+const register = <D extends string>(c: Claim<D>, sites: readonly string[]): Claim<D> => {
   registry().push(c);
   siteTable().set(c, sites);
   return c;
 };
 
 /** Declares a claim, registers it for discovery, and returns it as a handle for `satisfies`. Never throws. */
-export const claim = (description: string, options?: ClaimOptions): Claim =>
+export const claim = <const D extends string>(description: D, options?: ClaimOptions): Claim<D> =>
   register({ id: options?.id ?? deriveClaimId(description), description }, callerFiles(claim));
 
 const joinId = (prefix: ClaimId, segment: ClaimId): ClaimId => `${prefix}.${segment}`;
 
 const scopeOf = (prefix: ClaimId): Scope => {
-  const scopedClaim = (description: string, options?: ClaimOptions): Claim =>
+  const scopedClaim = <const D extends string>(description: D, options?: ClaimOptions): Claim<D> =>
     register({ id: joinId(prefix, options?.id ?? deriveClaimId(description)), description }, callerFiles(scopedClaim));
   const nested = (description: string, options?: ScopeOptions): Scope =>
     scopeOf(joinId(prefix, options?.id ?? deriveClaimId(description)));

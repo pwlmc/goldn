@@ -17,6 +17,7 @@ This file lists all notable changes to `@goldn/core`, `@goldn/vitest` and `@gold
 ### Changed
 
 - `handleKey(file, exportName, member?)` and the `handles` map of `Adapter.discover`: a member key now stands for a claim in any exported plain object, not only for a pack.
+- `Claim` in `@goldn/core` has a type parameter for the description: `Claim<D extends string = string>`. `claim` and `scope.claim` infer the description as a literal type, so an editor shows it when you hover over a claim. `satisfies` in `@goldn/vitest` returns that literal for one claim without a title, and the title when you pass a literal one. Code that uses `Claim` without a parameter does not change.
 
 ## [0.3.0] - 2026-12-21
 

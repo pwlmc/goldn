@@ -39,8 +39,13 @@ const validate = (refs: readonly unknown[], title: unknown): Either<string, read
  * generated from the claim descriptions (`titleOfClaims`); a given `title` is used as written.
  * Declaration only: nothing here marks a claim as passed. Goldn finds the declaration in the source, and the test's
  * result is matched to it by that title.
+ *
+ * The result is typed as the description for one claim without a title, and as the title when you pass a literal one.
  */
-export const satisfies = (claimRefs: Claim | readonly Claim[], title?: string): string => {
+export function satisfies<const D extends string>(claimRef: Claim<D>): D;
+export function satisfies<const T extends string>(claimRefs: Claim | readonly Claim[], title: T): T;
+export function satisfies(claimRefs: Claim | readonly Claim[], title?: string): string;
+export function satisfies(claimRefs: Claim | readonly Claim[], title?: string): string {
   const refs: readonly unknown[] = Array.isArray(claimRefs) ? claimRefs : [claimRefs];
   return validate(refs, title).match(
     (message) => {
@@ -48,4 +53,4 @@ export const satisfies = (claimRefs: Claim | readonly Claim[], title?: string): 
     },
     (claims) => title ?? titleOfClaims(claims),
   );
-};
+}

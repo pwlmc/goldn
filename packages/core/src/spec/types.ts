@@ -17,9 +17,9 @@ export type Json =
   | readonly Json[]
   | { readonly [key: string]: Json };
 
-export type Claim = {
+export type Claim<D extends string = string> = {
   readonly id: ClaimId;
-  readonly description: string;
+  readonly description: D;
 };
 
 /** Arguments of `claim(description, options)`. `id` defaults to `deriveClaimId(description)`. */
@@ -40,7 +40,7 @@ export type ScopeOptions = {
 /** A group of claims whose ids share a prefix. Scopes nest without limit, and each level adds one segment to the prefix. */
 export type Scope = {
   readonly describe: (description: string, options?: ScopeOptions) => Scope;
-  readonly claim: (description: string, options?: ClaimOptions) => Claim;
+  readonly claim: <const D extends string>(description: D, options?: ClaimOptions) => Claim<D>;
 };
 
 /** A structural problem found while validating specification data. */

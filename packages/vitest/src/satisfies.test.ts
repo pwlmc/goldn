@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { satisfies } from "./satisfies.ts";
 import type { Claim } from "@goldn/core";
 
@@ -20,6 +20,18 @@ describe("satisfies title", () => {
   it("uses a given title as written, without generating one", () => {
     expect(satisfies(ab, "Payment: happy path")).toBe("Payment: happy path");
     expect(satisfies([ab, cd], "Checkout")).toBe("Checkout");
+  });
+});
+
+describe("satisfies result type", () => {
+  const one = { id: "t.one", description: "One thing" } as const;
+  const two = { id: "t.two", description: "Another thing" } as const;
+
+  it("is the description for one claim, the given title when there is one, and string otherwise", () => {
+    expectTypeOf(satisfies(one)).toEqualTypeOf<"One thing">();
+    expectTypeOf(satisfies(one, "A title")).toEqualTypeOf<"A title">();
+    expectTypeOf(satisfies([one, two])).toEqualTypeOf<string>();
+    expectTypeOf(satisfies(ab)).toEqualTypeOf<string>();
   });
 });
 

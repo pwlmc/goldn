@@ -1,6 +1,7 @@
 import { isClaimId } from "./validate.ts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { claim, claimSites, deriveClaimId, describe as scoped, handleKey, registeredClaims, titleOfClaims } from "./claims.ts";
+import type { Claim } from "./types.ts";
 
 describe("claim", () => {
   it("records the file that called claim(), innermost first, outside the claim itself", () => {
@@ -80,6 +81,15 @@ describe("describe", () => {
 
   it("returns a frozen scope", () => {
     expect(Object.isFrozen(scoped("Frozen"))).toBe(true);
+  });
+
+  it("types the description of a claim as a literal, so an editor hover shows it", () => {
+    const c = scoped("Typed").claim("A declined payment marks the order as failed");
+    expectTypeOf(c).toEqualTypeOf<Claim<"A declined payment marks the order as failed">>();
+    expectTypeOf(claim("Standalone")).toEqualTypeOf<Claim<"Standalone">>();
+    expectTypeOf(c).toExtend<Claim>();
+    // @ts-expect-error a claim is not typed with the description of another claim
+    expectTypeOf(c).toEqualTypeOf<Claim<"another description">>();
   });
 });
 
