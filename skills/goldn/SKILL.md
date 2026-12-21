@@ -72,7 +72,7 @@ describe("clamp", () => {
 Rules:
 - One test may satisfy several claims (`satisfies([a, b], fn)`); one claim may have several tests.
 - Test titles and `describe` titles must be string literals or `<handle>.description` of a claim handle imported from a claims file (`it(belowMin.description, satisfies(belowMin, fn))` keeps title and claim in sync); no `test.each` for declared tests.
-- Tests of one file need distinct full titles: tests sharing one (for example two claims with the same description used as titles) get a `duplicate-test-title` error and count as no evidence.
+- Tests of one file need distinct full titles: tests sharing one (a test without `satisfies` counts, and so do two claims with the same description used as titles) get a `duplicate-test-title` error and count as no evidence.
 - Use the project's existing test framework and style; wrap only the body.
 - A test with no `satisfies` is an orphan (reported by you, not by goldn).
 

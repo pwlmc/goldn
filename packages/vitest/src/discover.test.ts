@@ -236,7 +236,7 @@ describe("discoverInSource", () => {
       const r = twins([`it(one.description, satisfies(one, () => {}));`, `it(two.description, satisfies(two, () => {}));`]);
       expect(r.declarations).toEqual([]);
       expect(r.diagnostics).toEqual([expect.objectContaining({ severity: "error", code: "duplicate-test-title", file: "x.test.ts" })]);
-      expect(r.diagnostics[0]?.message).toContain(`"Same words" (lines 2, 3)`);
+      expect(r.diagnostics[0]?.message).toContain(`"Same words" (at 2:1, 3:1)`);
     });
 
     it("also catches shared literal titles and leaves the other tests of the file alone", () => {
@@ -256,6 +256,25 @@ describe("discoverInSource", () => {
         ["t.one", "b > Same words"],
         ["t.two", "b > Same words"],
       ]);
+    });
+
+    it("tells two calls on one line apart", () => {
+      const r = diag([imp, `it("t", satisfies(other, () => {})); it("t", satisfies(other, () => {}));`]);
+      expect(r.declarations).toEqual([]);
+      expect(r.diagnostics).toHaveLength(1);
+      expect(r.diagnostics[0]?.message).toContain(`(at 2:1, 2:38)`);
+    });
+
+    it("counts a plain test with the same title, since its result would merge into the declared one", () => {
+      const r = diag([imp, `it("t", satisfies(other, () => {}));`, `it("t", () => {});`]);
+      expect(r.declarations).toEqual([]);
+      expect(r.diagnostics).toEqual([expect.objectContaining({ code: "duplicate-test-title" })]);
+    });
+
+    it("ignores plain tests that share a title when none of them declares a claim", () => {
+      const r = diag([imp, `it("t", () => {});`, `it("t", () => {});`, `it("u", satisfies(other, () => {}));`]);
+      expect(r.diagnostics).toEqual([]);
+      expect(r.declarations.map((d) => d.name)).toEqual(["u"]);
     });
   });
 });

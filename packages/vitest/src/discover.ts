@@ -13,11 +13,14 @@ const IGNORED_DIRS: ReadonlySet<string> = new Set(["node_modules", "dist", ".git
 const MODIFIERS: ReadonlySet<string> = new Set(["only", "skip", "todo", "concurrent", "sequential", "fails", "shuffle", "runIf", "skipIf"]);
 const SEP = " > ";
 
-type Found = { readonly declarations: readonly Declaration[]; readonly diagnostics: readonly Diagnostic[] };
-const empty: Found = { declarations: [], diagnostics: [] };
+/** A test call with a resolvable title, by source position; `declared` when it declares at least one claim. */
+type Site = { readonly name: string; readonly pos: number; readonly at: string; readonly declared: boolean };
+type Found = { readonly declarations: readonly Declaration[]; readonly diagnostics: readonly Diagnostic[]; readonly sites: readonly Site[] };
+const empty: Found = { declarations: [], diagnostics: [], sites: [] };
 const merge = (parts: readonly Found[]): Found => ({
   declarations: parts.flatMap((p) => p.declarations),
   diagnostics: parts.flatMap((p) => p.diagnostics),
+  sites: parts.flatMap((p) => p.sites),
 });
 
 /** Root identifier of `a.b.c` when every property is a known modifier. */
@@ -162,23 +165,27 @@ type Ctx = {
 };
 
 const visitTest = (call: ts.CallExpression, c: Ctx): Found => {
-  const sat = call.arguments.find(isSatisfiesCall);
-  if (sat === undefined) return empty;
-  const line = c.sf.getLineAndCharacterOfPosition(call.getStart(c.sf)).line + 1;
+  const pos = call.getStart(c.sf);
+  const where = c.sf.getLineAndCharacterOfPosition(pos);
+  const line = where.line + 1;
   const titles = [...c.describes, titleOf(call.arguments[0], c)];
+  const badTitle = titles.find((t): t is { readonly error: string } => "error" in t);
+  const name = titles.flatMap((t) => ("title" in t ? [t.title] : [])).join(SEP);
+  const site = (declared: boolean): readonly Site[] => (badTitle === undefined ? [{ name, pos, at: `${line}:${where.character + 1}`, declared }] : []);
+  const sat = call.arguments.find(isSatisfiesCall);
+  if (sat === undefined) return { ...empty, sites: site(false) };
   const refs = claimIdsOf(sat.arguments[0], c);
   const bad = (message: string): Found => ({
     declarations: [],
     diagnostics: [{ severity: "error", code: "unresolvable-declaration", message: `${c.file}:${line}: ${message}`, file: c.file }],
+    sites: site(false),
   });
-  const badTitle = titles.find((t): t is { readonly error: string } => "error" in t);
   if (badTitle !== undefined) return bad(badTitle.error);
   if ("error" in refs) return bad(refs.error);
-  const ids = refs.ids;
-  const name = titles.flatMap((t) => ("title" in t ? [t.title] : [])).join(SEP);
   return {
-    declarations: ids.map((claimId) => ({ claimId, testId: `${c.file}::${name}`, framework: FRAMEWORK, file: c.file, name, line })),
+    declarations: refs.ids.map((claimId) => ({ claimId, testId: `${c.file}::${name}`, framework: FRAMEWORK, file: c.file, name, line })),
     diagnostics: [],
+    sites: site(true),
   };
 };
 
@@ -199,28 +206,30 @@ const childrenOf = (node: ts.Node, c: Ctx): readonly Found[] =>
 
 /**
  * Results are merged by test id, so tests of one file that share a full title cannot be told apart: a skipped twin
- * would lend its claim the other's pass. Their declarations are dropped and reported instead.
+ * would lend its claim the other's pass. Every test call counts, with or without `satisfies`, and calls are told apart
+ * by source position. When such a group declares a claim, its declarations are dropped and reported instead.
  */
-const rejectSharedTitles = (file: string, found: Found): Found => {
-  const shared = found.declarations.filter((d) => found.declarations.some((o) => o.testId === d.testId && o.line !== d.line));
-  const ids = new Set(shared.map((d) => d.testId));
-  const diagnostics = [...ids].map((testId): Diagnostic => {
-    const group = shared.filter((d) => d.testId === testId);
-    const lines = [...new Set(group.flatMap((d) => (d.line === undefined ? [] : [d.line])))].toSorted((a, b) => a - b);
-    return {
+const rejectSharedTitles = (file: string, found: Found): AdapterDiscovery => {
+  const groups = [...new Set(found.sites.map((s) => s.name))]
+    .map((name) => found.sites.filter((s) => s.name === name).toSorted((a, b) => a.pos - b.pos))
+    .filter((g) => g.length > 1 && g.some((s) => s.declared));
+  const names = new Set(groups.map((g) => g[0]?.name));
+  const diagnostics = groups.map(
+    (g): Diagnostic => ({
       severity: "error",
       code: "duplicate-test-title",
-      message: `${file}: ${lines.length} tests share the title "${group[0]?.name ?? testId}" (lines ${lines.join(", ")}); results are keyed by title, so none of them counts as evidence. Give each test a distinct title (two claims with the same description need different titles).`,
+      message: `${file}: ${g.length} tests share the title "${g[0]?.name}" (at ${g.map((s) => s.at).join(", ")}); results are keyed by title, so none of them counts as evidence. Give each test a distinct title (two claims with the same description need different titles).`,
       file,
-    };
-  });
-  return ids.size === 0
-    ? found
-    : { declarations: found.declarations.filter((d) => !ids.has(d.testId)), diagnostics: [...found.diagnostics, ...diagnostics] };
+    }),
+  );
+  return {
+    declarations: found.declarations.filter((d) => !names.has(d.name)),
+    diagnostics: [...found.diagnostics, ...diagnostics],
+  };
 };
 
 /** Pure: static discovery over one file's text. `file` is the posix relative path. */
-export const discoverInSource = (file: string, text: string, handles: Handles): Found => {
+export const discoverInSource = (file: string, text: string, handles: Handles): AdapterDiscovery => {
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, /\.(tsx|jsx)$/.test(file) ? ts.ScriptKind.TSX : undefined);
   return rejectSharedTitles(file, visit(sf, { file, sf, describes: [], handles, imports: importedNames(sf) }));
 };
@@ -246,10 +255,15 @@ export const findTestFiles = (root: string): TaskEither<string, readonly string[
     (e) => `failed to scan ${root}: ${String(e)}`,
   );
 
+const combine = (parts: readonly AdapterDiscovery[]): AdapterDiscovery => ({
+  declarations: parts.flatMap((p) => p.declarations),
+  diagnostics: parts.flatMap((p) => p.diagnostics),
+});
+
 export const discover = (root: string, handles: Handles): TaskEither<string, AdapterDiscovery> =>
   findTestFiles(root).flatMap((files) =>
     TaskEither.fromPromise(
-      async () => merge(await Promise.all(files.map(async (f) => discoverInSource(f, await readFile(join(root, f), "utf8"), handles)))),
+      async () => combine(await Promise.all(files.map(async (f) => discoverInSource(f, await readFile(join(root, f), "utf8"), handles)))),
       (e) => `failed to read test files: ${String(e)}`,
     ),
   );

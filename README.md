@@ -288,7 +288,7 @@ Reporter: `@goldn/vitest/reporter` default export, options `{ outputFile?: strin
 
 Declarations are found statically. Claims must be passed as handles that are named imports from a relative claims module (`import { failedPayment } from "./checkout.claim.ts"`); local, default, namespace, re-exported, package-imported or shadowed references are rejected. Test and `describe` titles must be string literals or the `description` of such a handle (`it(failedPayment.description, satisfies(failedPayment, …))`). Anything else raises an `unresolvable-declaration` diagnostic.
 
-Tests of one file need distinct full titles (the `describe` titles plus the test title), because results are matched to declarations by title. Tests that share one, including two claims with the same description used as titles, raise a `duplicate-test-title` error, and none of them counts as evidence.
+Tests of one file need distinct full titles (the `describe` titles plus the test title), because results are matched to declarations by title. Tests that share one raise a `duplicate-test-title` error when at least one of them declares a claim, and none of them counts as evidence. A test without `satisfies` counts too, because its result would merge into the declared test's. Two claims with the same description used as titles collide this way.
 
 ### `@goldn/core`: engine
 

@@ -34,7 +34,7 @@ it(
 );
 ```
 
-Tests in one file need distinct full titles (`describe` titles plus the test title). Tests that share one, including two claims with the same description used as titles, are reported as `duplicate-test-title` errors and do not count as evidence.
+Tests in one file need distinct full titles (`describe` titles plus the test title). Tests that share one are reported as `duplicate-test-title` errors, and none of them counts as evidence, when at least one declares a claim. A test without `satisfies` counts too, and so do two claims with the same description used as titles.
 
 ## Write results files
 
