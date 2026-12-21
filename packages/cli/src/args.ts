@@ -1,4 +1,6 @@
-import { Either, left, right } from "ok-fp";
+import { Either } from "ok-fp";
+import yargs from "yargs";
+import type { Argv } from "yargs";
 
 export type CoverageCommand = {
   readonly kind: "coverage";
@@ -13,55 +15,79 @@ export type EvidenceCommand = {
   readonly cwd?: string;
 };
 
-export type Command = { readonly kind: "help" } | CoverageCommand | EvidenceCommand;
+export type HelpCommand = { readonly kind: "help"; readonly command?: "coverage" | "evidence" };
 
-export const USAGE = [
-  "Usage:",
-  "  goldn coverage [--claim <id>]... [--cwd <dir>]",
-  "  goldn evidence [paths...] [--claim <id>]... [--cwd <dir>]",
-  "  goldn --help",
-  "",
-  "coverage  static analysis of claims vs `satisfies` declarations; no tests are run, no results are read.",
-  "evidence  merges results files (or directories, scanned recursively for *.json; default: goldn-results)",
-  "          written by the test reporters and prints the claim report.",
-].join("\n");
+export type Command = HelpCommand | CoverageCommand | EvidenceCommand;
 
-type Flags = CoverageCommand | EvidenceCommand;
-type Step = { readonly cmd: Flags; readonly consumed: number };
+const sharedOptions = <T>(y: Argv<T>) =>
+  y
+    .option("claim", {
+      type: "string",
+      array: true,
+      nargs: 1, // one value per occurrence, so `--claim a dir` does not swallow positionals
+      requiresArg: true,
+      describe: "Restrict the report to this claim id (repeatable)",
+    })
+    .option("cwd", {
+      type: "string",
+      nargs: 1,
+      requiresArg: true,
+      describe: "Project root (default: current directory)",
+    });
 
-const step = (cmd: Flags, arg: string, value: string | undefined): Either<string, Step> => {
-  const val = (apply: (v: string) => Flags): Either<string, Step> =>
-    value === undefined || value.startsWith("--")
-      ? left<string, Step>(`${arg} requires a value`)
-      : right<Step, string>({ cmd: apply(value), consumed: 2 });
-  switch (arg) {
-    case "--claim":
-      return val((v) => ({ ...cmd, claims: [...cmd.claims, v] }));
-    case "--cwd":
-      return val((v) => ({ ...cmd, cwd: v }));
-    default:
-      return arg.startsWith("-")
-        ? left<string, Step>(`unknown option "${arg}"`)
-        : cmd.kind === "evidence"
-          ? right<Step, string>({ cmd: { ...cmd, paths: [...cmd.paths, arg] }, consumed: 1 })
-          : left<string, Step>(`unexpected argument "${arg}"`);
-  }
+/** A fresh parser per call: yargs instances are stateful, and argv is bound at construction. */
+const cliFor = (argv: readonly string[]): Argv =>
+  yargs([...argv])
+    .scriptName("goldn")
+    .usage("Usage: $0 <command> [options]")
+    .parserConfiguration({ "parse-numbers": false, "parse-positional-numbers": false })
+    .wrap(100)
+    .help(false)
+    .version(false)
+    .exitProcess(false)
+    .fail((message, error) => {
+      // Surface parse errors to `parseArgs` (which turns them into a `Left`) instead of printing and exiting.
+      throw error ?? new Error(message);
+    })
+    .option("help", { alias: "h", type: "boolean", describe: "Show help" })
+    .command(
+      "coverage",
+      "Static analysis of claims vs `satisfies` declarations; no tests are run, no results are read",
+      (y) => sharedOptions(y),
+    )
+    .command(
+      "evidence [paths..]",
+      "Merge results files (or directories, scanned recursively for *.json; default: goldn-results) and print the claim report",
+      (y) => sharedOptions(y).positional("paths", { type: "string", array: true, describe: "Results files or directories" }),
+    )
+    .strictCommands()
+    .strict();
+
+/** Top-level help, or the options of one command (`goldn coverage --help`). */
+export const helpText = (command?: HelpCommand["command"]): Promise<string> =>
+  cliFor(command === undefined ? [] : [command]).getHelp();
+
+const strings = (v: unknown): readonly string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+
+/** A repeated `--cwd` reaches us as an array (yargs-parser accumulates duplicates); the last one wins. */
+const cwdOf = (v: unknown): { readonly cwd?: string } => {
+  const last = strings(Array.isArray(v) ? v : [v]).at(-1);
+  return last === undefined ? {} : { cwd: last };
 };
 
-const parseFlags = (cmd: Flags, rest: readonly string[]): Either<string, Flags> => {
-  const [arg, ...tail] = rest;
-  return arg === undefined
-    ? right<Flags, string>(cmd)
-    : step(cmd, arg, tail[0]).flatMap(({ cmd: next, consumed }) => parseFlags(next, rest.slice(consumed)));
+const toCommand = (parsed: Readonly<Record<string, unknown>>): Command => {
+  const name: unknown = Array.isArray(parsed._) ? parsed._[0] : undefined;
+  return parsed.help === true || name === undefined
+    ? { kind: "help", ...(name === "coverage" || name === "evidence" ? { command: name } : {}) }
+    : name === "coverage"
+      ? { kind: "coverage", claims: strings(parsed.claim), ...cwdOf(parsed.cwd) }
+      : // `strictCommands` rejects every other name before we get here.
+        { kind: "evidence", paths: strings(parsed.paths), claims: strings(parsed.claim), ...cwdOf(parsed.cwd) };
 };
 
-export const parseArgs = (argv: readonly string[]): Either<string, Command> => {
-  const [first, ...rest] = argv;
-  return first === undefined || first === "--help" || first === "-h"
-    ? right<Command, string>({ kind: "help" })
-    : first === "coverage"
-      ? parseFlags({ kind: "coverage", claims: [] }, rest).map<Command>((c) => c)
-      : first === "evidence"
-        ? parseFlags({ kind: "evidence", paths: [], claims: [] }, rest).map<Command>((c) => c)
-        : left<string, Command>(`unknown command "${first}"`);
-};
+export const parseArgs = (argv: readonly string[]): Either<string, Command> =>
+  Either.tryCatch<string, Readonly<Record<string, unknown>>>(
+    () => cliFor(argv).parseSync(),
+    (e) => (e instanceof Error ? e.message : String(e)),
+  ).map<Command>(toCommand);

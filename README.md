@@ -171,7 +171,7 @@ The binary is `goldn` (`npx goldn <command>`). goldn never runs tests.
 ```sh
 goldn coverage [--claim <id>]... [--cwd <dir>]            # static analysis: claims vs `satisfies` declarations
 goldn evidence [paths...] [--claim <id>]... [--cwd <dir>] # analyze results files
-goldn --help
+goldn --help                                              # also `goldn <command> --help`
 ```
 
 - `goldn coverage` discovers claims and declarations; no results are read. Each claim is `uncovered` or `declared`, and its tests show the state `not run`. Exit `1` if any claim is `uncovered` or an error diagnostic was raised, else `0`.

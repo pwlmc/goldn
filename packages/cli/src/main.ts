@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { TaskEither, taskRight } from "ok-fp";
 import { vitestAdapter } from "@goldn/vitest";
 import type { Adapter, Report, Selection } from "@goldn/core";
-import { USAGE, parseArgs } from "./args.ts";
+import { helpText, parseArgs } from "./args.ts";
 import type { CoverageCommand, EvidenceCommand } from "./args.ts";
 import { formatHuman } from "./format.ts";
 import { loadResults } from "./results-files.ts";
@@ -58,12 +58,12 @@ const execute = (cmd: CoverageCommand | EvidenceCommand, io: Io): TaskEither<str
 export const main = async (argv: readonly string[], io: Io = defaultIo): Promise<number> =>
   parseArgs(argv).match(
     async (message) => {
-      io.stderr(`goldn: ${message}\n\n${USAGE}\n`);
+      io.stderr(`goldn: ${message}\n\n${await helpText()}\n`);
       return 2;
     },
     async (cmd) => {
       if (cmd.kind === "help") {
-        io.stdout(`${USAGE}\n`);
+        io.stdout(`${await helpText(cmd.command)}\n`);
         return 0;
       }
       const result = await execute(cmd, io).run();

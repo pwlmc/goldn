@@ -22,11 +22,11 @@ describe("parseArgs", () => {
     });
   });
 
-  it("report defaults to no paths", () => {
+  it("evidence defaults to no paths", () => {
     expect(ok(["evidence"])).toEqual({ kind: "evidence", paths: [], claims: [] });
   });
 
-  it("report collects positional paths interleaved with flags", () => {
+  it("evidence collects positional paths interleaved with flags", () => {
     expect(ok(["evidence", "a.json", "--claim", "x.y", "dir", "--cwd", "/p", "--claim", "z.w"])).toEqual({
       kind: "evidence",
       paths: ["a.json", "dir"],
@@ -35,18 +35,38 @@ describe("parseArgs", () => {
     });
   });
 
+  it("a repeated --cwd uses the last one, never the caller's cwd", () => {
+    expect(ok(["coverage", "--cwd", "/a", "--cwd", "/b"])).toEqual({ kind: "coverage", claims: [], cwd: "/b" });
+    expect(ok(["evidence", "--cwd", "/a", "x", "--cwd", "/b"])).toEqual({
+      kind: "evidence",
+      paths: ["x"],
+      claims: [],
+      cwd: "/b",
+    });
+  });
+
+  it("keeps numeric-looking paths and claim ids as strings", () => {
+    expect(ok(["evidence", "123", "--claim", "1.2"])).toEqual({ kind: "evidence", paths: ["123"], claims: ["1.2"] });
+  });
+
+  it("-h is --help, scoped to the command it follows", () => {
+    expect(ok(["-h"])).toEqual({ kind: "help" });
+    expect(ok(["coverage", "-h"])).toEqual({ kind: "help", command: "coverage" });
+    expect(ok(["evidence", "--help"])).toEqual({ kind: "help", command: "evidence" });
+  });
+
   it.each([
-    [["coverage", "--bogus"], "unknown option"],
-    [["evidence", "--bogus"], "unknown option"],
-    [["coverage", "--all"], "unknown option"],
-    [["coverage", "--changed"], "unknown option"],
-    [["coverage", "stray"], "unexpected argument"],
-    [["coverage", "--claim"], "requires a value"],
-    [["evidence", "--claim", "--cwd"], "requires a value"],
-    [["evidence", "--cwd"], "requires a value"],
-    [["test"], "unknown command"],
-    [["test", "--all"], "unknown command"],
-    [["nope"], "unknown command"],
+    [["coverage", "--bogus"], "Unknown argument: bogus"],
+    [["evidence", "--bogus"], "Unknown argument: bogus"],
+    [["coverage", "--all"], "Unknown argument: all"],
+    [["coverage", "--changed"], "Unknown argument: changed"],
+    [["coverage", "stray"], "Unknown command: stray"],
+    [["coverage", "--claim"], "Not enough arguments following: claim"],
+    [["evidence", "--claim", "--cwd"], "Not enough arguments following"],
+    [["evidence", "--cwd"], "Not enough arguments following: cwd"],
+    [["test"], "Unknown command: test"],
+    [["test", "--all"], "Unknown command: test"],
+    [["nope"], "Unknown command: nope"],
   ])("rejects %j", (argv, fragment) => {
     expect(err(argv)).toContain(fragment);
   });
