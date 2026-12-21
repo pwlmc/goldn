@@ -4,6 +4,20 @@ This file lists all notable changes to `@goldn/core`, `@goldn/vitest` and `@gold
 
 ## Next release
 
+### Breaking
+
+- `@goldn/core`: `claims(name, descriptions)` no longer exists. Use `describe` to open a scope, and `scope.claim` to declare a claim in it. To migrate, change `export const checkout = claims("checkout", { failedPayment: "…" })` to `const scope = describe("Checkout")` and `export const checkout = { failedPayment: scope.claim("…", { id: "failed-payment" }) }`. This keeps the id `checkout.failed-payment`. A scope adds its own id to the claims in it, so claims that you do not pin with `id` get new ids.
+- `@goldn/core`: `isClaimPack` no longer exists. goldn now finds claims in any plain object that a claims file exports.
+
+### Added
+
+- `@goldn/core` adds `describe(description, { id? })`. It opens a scope, and the ids of the claims in it start with the scope id. `scope.claim(description, { id? })` takes the same arguments as `claim`. `scope.describe(…)` opens a scope in the scope, to any depth. Each level adds one segment to the id. A segment comes from the description, or from `id`. In a scope, `id` is one segment after the prefix. The types `Scope` and `ScopeOptions` are new. For a claim that is not in a scope, `claim(description, { id? })` works as before.
+- goldn finds a claim in an exported plain object, one level deep: `export const checkoutClaims = { failedPayment: scope.claim("…") }`. A test refers to the member (`satisfies(checkoutClaims.failedPayment)`, `checkoutClaims["needs-quotes"]`). A default-exported plain object works too (`export default { … }`).
+
+### Changed
+
+- `handleKey(file, exportName, member?)` and the `handles` map of `Adapter.discover`: a member key now stands for a claim in any exported plain object, not only for a pack.
+
 ## [0.3.0] - 2026-12-21
 
 ### Breaking

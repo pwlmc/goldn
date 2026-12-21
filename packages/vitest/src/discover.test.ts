@@ -342,19 +342,19 @@ describe("discoverInSource", () => {
     });
   });
 
-  describe("claim packs", () => {
-    const packs: ReadonlyMap<string, Claim> = new Map([
+  describe("objects of claims", () => {
+    const objects: ReadonlyMap<string, Claim> = new Map([
       [handleKey("x.claim.ts", "checkoutClaims", "failedPayment"), claim("checkout.failed-payment", "A failed payment leaves the order unpaid")],
       [handleKey("x.claim.ts", "checkoutClaims", "successfulPayment"), claim("checkout.successful-payment", "A successful payment completes the checkout")],
       [handleKey("x.claim.ts", "checkoutClaims", "needs-quotes"), claim("checkout.needs-quotes", "A key that is not an identifier")],
       [handleKey("y.claim.ts", "checkoutClaims", "failedPayment"), claim("other.failed-payment", "Another failure")],
       [handleKey("x.claim.ts", "default", "emptyCart"), claim("cart.empty-cart", "An empty cart cannot be checked out")],
       [handleKey("x.claim.ts", "a.b"), claim("alias.export", "An export named a.b")],
-      [handleKey("x.claim.ts", "a", "b"), claim("alias.member", "Key b of pack a")],
+      [handleKey("x.claim.ts", "a", "b"), claim("alias.member", "Member b of object a")],
     ]);
-    const run = (lines: readonly string[]) => discoverInSource("x.test.ts", src(lines), packs);
+    const run = (lines: readonly string[]) => discoverInSource("x.test.ts", src(lines), objects);
 
-    it("resolves pack.key as a claim reference and generates the title from it", () => {
+    it("resolves object.member as a claim reference and generates the title from it", () => {
       const r = run([
         `import { checkoutClaims } from "./x.claim.ts";`,
         `it(satisfies(checkoutClaims.failedPayment), () => {});`,
@@ -372,7 +372,7 @@ describe("discoverInSource", () => {
       ]);
     });
 
-    it("accepts keys of an aliased pack in an array", () => {
+    it("accepts members of an aliased object in an array", () => {
       const r = run([
         `import { checkoutClaims as cc } from "./x.claim.ts";`,
         `it(satisfies([cc.failedPayment, cc.successfulPayment], "t"), () => {});`,
@@ -381,7 +381,7 @@ describe("discoverInSource", () => {
       expect(r.declarations.map((d) => d.claimId)).toEqual(["checkout.failed-payment", "checkout.successful-payment"]);
     });
 
-    it("resolves a default-exported pack and a pack reached through a namespace", () => {
+    it("resolves a default-exported object and an object reached through a namespace", () => {
       const r = run([
         `import cart from "./x.claim.ts";`,
         `import * as all from "./x.claim.ts";`,
@@ -397,7 +397,7 @@ describe("discoverInSource", () => {
       ]);
     });
 
-    it("keeps same-named packs of different modules apart", () => {
+    it("keeps same-named objects of different modules apart", () => {
       const r = run([
         `import { checkoutClaims as a } from "./x.claim.ts";`,
         `import { checkoutClaims as b } from "./y.claim.ts";`,
@@ -411,12 +411,12 @@ describe("discoverInSource", () => {
     });
 
     it.each([
-      ["a key the pack does not have", `it(satisfies(checkoutClaims.missing, "a"), () => {});`, /"checkoutClaims\.missing" imported from "\.\/x\.claim\.ts" is not a known claim handle/],
-      ["the pack itself", `it(satisfies(checkoutClaims, "a"), () => {});`, /not a known claim handle/],
+      ["a member the object does not have", `it(satisfies(checkoutClaims.missing, "a"), () => {});`, /"checkoutClaims\.missing" imported from "\.\/x\.claim\.ts" is not a known claim handle/],
+      ["the object itself", `it(satisfies(checkoutClaims, "a"), () => {});`, /not a known claim handle/],
       ["a member of a key", `it(satisfies(checkoutClaims.failedPayment.id, "a"), () => {});`, /nested too deep/],
       ["a member of a key through a namespace", `it(satisfies(all.checkoutClaims.failedPayment.id, "a"), () => {});`, /nested too deep/],
       ["a destructured key", `const { failedPayment } = checkoutClaims;\nit(satisfies(failedPayment, "a"), () => {});`, /named import/],
-      ["a pack shadowed by a parameter", `describe("d", (checkoutClaims) => { it(satisfies(checkoutClaims.failedPayment, "a"), () => {}); });`, /shadowed/],
+      ["an object shadowed by a parameter", `describe("d", (checkoutClaims) => { it(satisfies(checkoutClaims.failedPayment, "a"), () => {}); });`, /shadowed/],
       ["a computed key", `it(satisfies(checkoutClaims[key], "a"), () => {});`, /imported claim handle or an array/],
     ])("rejects %s", (_name, body, message) => {
       const r = run([`import { checkoutClaims } from "./x.claim.ts";`, `import * as all from "./x.claim.ts";`, body]);
@@ -447,7 +447,7 @@ describe("discoverInSource", () => {
       expect(r.declarations.map((d) => d.claimId)).toEqual(["a.other"]);
     });
 
-    it("keeps an export named `a.b` apart from key `b` of pack `a`", () => {
+    it("keeps an export named `a.b` apart from member `b` of export `a`", () => {
       const r = run([
         `import { "a.b" as ab, a } from "./x.claim.ts";`,
         `it(satisfies(ab, "one"), () => {});`,

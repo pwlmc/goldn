@@ -1,8 +1,8 @@
 import { describe, it } from "vitest";
 import { satisfies } from "@goldn/vitest";
-import cart from "./packs.claim.ts";
-import * as all from "./packs.claim.ts";
-import { checkoutClaims as checkout } from "./packs.claim.ts";
+import cart from "./scopes.claim.ts";
+import * as all from "./scopes.claim.ts";
+import { checkoutClaims as checkout } from "./scopes.claim.ts";
 
 describe("checkout", () => {
   it(satisfies(checkout.successfulPayment), () => {});

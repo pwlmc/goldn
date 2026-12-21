@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { satisfies } from "@goldn/vitest";
-import { checkout } from "./checkout.claim.ts";
+import { checkoutClaims } from "./checkout.claim.ts";
 import { newOrder, processPayment } from "./checkout.ts";
 
 describe("checkout", () => {
-  it(satisfies([checkout.successfulPayment, checkout.failedPayment]), () => {
+  it(satisfies([checkoutClaims.successfulPayment, checkoutClaims.failedPayment]), () => {
     const paid = processPayment(newOrder("o-1", 1999), "approved");
     expect(paid.status).toBe("paid");
 
@@ -12,7 +12,7 @@ describe("checkout", () => {
     expect(failed.status).toBe("failed");
   });
 
-  it.skip(satisfies(checkout.totalFormatting), () => {
+  it.skip(satisfies(checkoutClaims.totalFormatting), () => {
     expect(true).toBe(true);
   });
 });

@@ -24,8 +24,23 @@ export type Claim = {
 
 /** Arguments of `claim(description, options)`. `id` defaults to `deriveClaimId(description)`. */
 export type ClaimOptions = {
-  /** Explicit stable id; set it when the description may be reworded without renaming the claim. */
+  /**
+   * Explicit stable id; set it when the description may be reworded without renaming the claim. For a claim declared
+   * through a scope it is the segment after the scope's prefix.
+   */
   readonly id?: ClaimId;
+};
+
+/** Arguments of `describe(description, options)`. `id` defaults to `deriveClaimId(description)`. */
+export type ScopeOptions = {
+  /** Explicit stable id segment of the scope; set it when the description may be reworded without renaming its claims. */
+  readonly id?: ClaimId;
+};
+
+/** A group of claims whose ids share a prefix. Scopes nest without limit, and each level adds one segment to the prefix. */
+export type Scope = {
+  readonly describe: (description: string, options?: ScopeOptions) => Scope;
+  readonly claim: (description: string, options?: ClaimOptions) => Claim;
 };
 
 /** A structural problem found while validating specification data. */

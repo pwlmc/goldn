@@ -90,9 +90,9 @@ const statusesOf = (out: string): readonly string[] =>
   });
 
 const failedId = "checkout.failed-payment";
-const successId = "checkout.successful-payment";
-const formatId = "checkout.total-formatting";
-const refundId = "checkout.refund";
+const successId = "checkout.an-approved-payment-marks-the-order-as-paid";
+const formatId = "checkout.order-totals-are-formatted-as-dollars-with-two-decimals";
+const refundId = "checkout.a-paid-order-can-be-refunded";
 
 describe("e2e: project test processes write results, goldn analyzes them", () => {
   it("failing fixture: the failing test fails its claim", async () => {
@@ -191,21 +191,21 @@ describe("e2e: project test processes write results, goldn analyzes them", () =>
     expect(r.code).toBe(0);
   }, 60_000);
 
-  it("claim packs: keys of a named pack, a default pack, a namespace and a quoted key resolve to `<name>.<key>` ids, grouped under their file", async () => {
-    const root = fixtureRoot("packs");
+  it("claim scopes: claims in an exported object (named, default, through a namespace, a quoted key) and nested scopes resolve to prefixed ids, grouped under their file", async () => {
+    const root = fixtureRoot("scopes");
     const resultsDir = runProjectTests(root);
     const r = await cli(["evidence", resultsDir, "--cwd", root, "--verbose"]);
     expect(r.out).not.toContain("unresolvable-declaration");
     expect(statusesOf(r.out).toSorted()).toEqual(
       [
         "cart.empty-cart=passed",
-        "checkout.failed-payment=passed",
         "checkout.needs-quotes=passed",
+        "checkout.payments.failed=passed",
+        "checkout.payments.successful=passed",
         "checkout.refund=uncovered",
-        "checkout.successful-payment=passed",
       ].toSorted(),
     );
-    expect(r.out).toMatch(/^ {2}○ packs\.claim\.ts \(5 claims\) \d+ms$/m);
+    expect(r.out).toMatch(/^ {2}○ scopes\.claim\.ts \(5 claims\) \d+ms$/m);
     expect(r.code).toBe(1);
   }, 60_000);
 

@@ -39,15 +39,17 @@ For `magic.ts` with `magic.test.ts` (or `.spec.ts`), the claims live in `magic.c
 ## Claims file format
 
 ```ts
-import { claims } from "@goldn/core";
+import { describe } from "@goldn/core";
 
-export const clamp = claims("magic.clamp", {
-  belowMin: "clamp returns `min` when the value is below `min`.", // id: magic.clamp.below-min
-  invalidRange: "clamp throws `RangeError` when `min` is greater than `max`.",
-});
+const clamp = describe("clamp");
+
+export const clampClaims = {
+  belowMin: clamp.claim("clamp returns `min` when the value is below `min`.", { id: "below-min" }), // id: clamp.below-min
+  invalidRange: clamp.claim("clamp throws `RangeError` when `min` is greater than `max`.", { id: "invalid-range" }),
+};
 ```
 
-`claims(name, descriptions)` is the main form. It declares a group of related claims. Each id is `<name>.<key kebab-cased>`, so the id survives rewording. For one claim, use `claim(description, { id? })`:
+`describe(description, { id? })` is the main form. It opens a scope. Each claim declared with `scope.claim(description, { id? })` gets the id `<scope>.<claim>`, and `scope.describe(…)` opens a scope in a scope, to any depth. For a claim that is not in a scope, use `claim(description, { id? })`:
 
 ```ts
 import { claim } from "@goldn/core";
@@ -59,16 +61,16 @@ export const nonNegative = claim("clamp never returns a negative value for a non
 
 Rules:
 - Description: one observable behavior, falsifiable by a test. Behavior, not implementation. No claims about private helpers or call order unless observable.
-- Claim id: for `claims()` it is `<name>.<key kebab-cased>`. For `claim()` the optional `id` defaults to `deriveClaimId(description)` (lowercase words joined by `-`, max 80 chars). Rewording the description changes a derived id, so set an explicit `id` when the claim is referenced from CI, `--claim` or history, or likely to be reworded. Ids are the link; changing one breaks traceability. Explicit ids and derived slugs follow the id format: dot-separated lowercase kebab-case segments (`^[a-z][a-z0-9]*(-[a-z0-9]+)*(\.…)*$`); explicit ids are prefixed by the file/feature.
-- Claims register when the file is loaded; `export` a claim to use it as a handle in tests (`it(satisfies(clamp.belowMin), fn)`). String ids are not accepted by `satisfies`. Keep it short enough to read in one sitting.
-- Tests must import claim handles from a relative claims module: by name (`import { x } from "./m.claim.ts"`), the default export (`import x from "./m.claim.ts"`, for `export default claims(…)` or `claim(…)`), or as members of a namespace import (`import * as m from "./m.claim.ts"`, then `m.x`). For a pack, reference a key (`clamp.belowMin`, `clamp["below-min"]` for a key that is not an identifier, also `m.clamp.belowMin`); a bracket key must be a string literal, and destructuring a pack is a local declaration and is rejected. Import from a `*.claim.ts` module (a re-export from one resolves; an `index.ts` barrel is not loaded, so it fails as an unknown handle). Local or shadowed references are rejected by static discovery.
+- Claim id: a scope adds one segment (`deriveClaimId(description)`, or its `id`) to the ids of its claims, and a nested scope adds another. A claim adds its last segment the same way. In a scope, `id` is one segment after the scope prefix. For `claim()`, `id` is the whole id and defaults to `deriveClaimId(description)` (lowercase words joined by `-`, max 80 chars). Rewording a description that goes into an id changes the id, so set an explicit `id` when the claim is referenced from CI, `--claim` or history, or likely to be reworded. Ids are the link; changing one breaks traceability. Ids follow the id format: dot-separated lowercase kebab-case segments (`^[a-z][a-z0-9]*(-[a-z0-9]+)*(\.…)*$`). A standalone explicit id starts with the file or feature name.
+- Claims register when the file is loaded; `export` a claim, or a plain object that holds claims, to use it as a handle in tests (`it(satisfies(clampClaims.belowMin), fn)`). String ids are not accepted by `satisfies`. Keep it short enough to read in one sitting.
+- Tests must import claim handles from a relative claims module: by name (`import { x } from "./m.claim.ts"`), the default export (`import x from "./m.claim.ts"`, for `export default claim(…)` or `export default { … }`), or as members of a namespace import (`import * as m from "./m.claim.ts"`, then `m.x`). For an exported object of claims, reference a member (`clampClaims.belowMin`, `clampClaims["below-min"]` for a name that is not an identifier, also `m.clampClaims.belowMin`); a bracket name must be a string literal, and destructuring the object is a local declaration and is rejected. Import from a `*.claim.ts` module (a re-export from one resolves; an `index.ts` barrel is not loaded, so it fails as an unknown handle). Local or shadowed references are rejected by static discovery.
 
 ## Linking tests
 
 ```ts
 import { describe, expect, it } from "vitest";
 import { satisfies } from "@goldn/vitest";
-import { clamp as clampClaims } from "./magic.claim.ts";
+import { clampClaims } from "./magic.claim.ts";
 
 describe("clamp", () => {
   it(satisfies(clampClaims.belowMin), () => {

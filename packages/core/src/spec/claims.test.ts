@@ -1,6 +1,6 @@
 import { isClaimId } from "./validate.ts";
 import { describe, expect, it } from "vitest";
-import { claim, claims, claimSites, deriveClaimId, handleKey, isClaimPack, registeredClaims, titleOfClaims } from "./claims.ts";
+import { claim, claimSites, deriveClaimId, describe as scoped, handleKey, registeredClaims, titleOfClaims } from "./claims.ts";
 
 describe("claim", () => {
   it("records the file that called claim(), innermost first, outside the claim itself", () => {
@@ -37,53 +37,49 @@ describe("claim", () => {
   });
 });
 
-describe("claims", () => {
-  it("registers one claim per key, with the id `<name>.<key kebab-cased>`", () => {
-    const pack = claims("packs-a", { successfulPayment: "A payment succeeds", failedPayment: "A payment fails" });
-    expect(pack.successfulPayment).toEqual({ id: "packs-a.successful-payment", description: "A payment succeeds" });
-    expect(pack.failedPayment).toEqual({ id: "packs-a.failed-payment", description: "A payment fails" });
-    const registered = registeredClaims();
-    expect(registered).toContain(pack.successfulPayment);
-    expect(registered).toContain(pack.failedPayment);
-    expect(registered.filter((c) => c.id.startsWith("packs-a."))).toHaveLength(2);
+describe("describe", () => {
+  it("prefixes the id of a claim with the slug of the scope description", () => {
+    const c = scoped("Some scope description").claim("Foo");
+    expect(c).toEqual({ id: "some-scope-description.foo", description: "Foo" });
+    expect(registeredClaims()).toContain(c);
   });
 
-  it("does not change an id when the description is reworded", () => {
-    const before = claims("packs-b", { refund: "A paid order can be refunded" });
-    const after = claims("packs-b", { refund: "Refunds are possible for paid orders" });
-    expect(after.refund.id).toBe(before.refund.id);
+  it("adds one segment for every nesting level", () => {
+    const inner = scoped("Outer scope").describe("Inner scope");
+    expect(inner.claim("Deep claim").id).toBe("outer-scope.inner-scope.deep-claim");
+    expect(inner.describe("Third").describe("Fourth").claim("Leaf").id).toBe("outer-scope.inner-scope.third.fourth.leaf");
   });
 
-  it.each([
-    ["successfulPayment", "successful-payment"],
-    ["HTTPServer", "http-server"],
-    ["parseHTMLString", "parse-html-string"],
-    ["already-kebab", "already-kebab"],
-    ["snake_case_key", "snake-case-key"],
-    ["retries2", "retries2"],
-    ["a1B", "a1-b"],
-  ])("kebab-cases the key %s to %s", (key, segment) => {
-    expect(Object.values(claims("packs-k", { [key]: "d" }))[0]?.id).toBe(`packs-k.${segment}`);
+  it("keeps a scope reusable: claims and nested scopes share its prefix and do not leak into it", () => {
+    const s = scoped("Reuse");
+    const a = s.describe("A").claim("x");
+    const b = s.describe("B").claim("x");
+    const direct = s.claim("x");
+    expect([a.id, b.id, direct.id]).toEqual(["reuse.a.x", "reuse.b.x", "reuse.x"]);
   });
 
-  it("yields valid ids for ordinary names and keys, and leaves invalid ones for validation to report", () => {
-    expect(isClaimId(claims("cart", { emptyCart: "d" }).emptyCart.id)).toBe(true);
-    expect(isClaimId(claims("cart", { "2fa": "d" })["2fa"].id)).toBe(false);
-    expect(isClaimId(claims("Bad Name", { ok: "d" }).ok.id)).toBe(false);
+  it("lets an explicit id pin one segment, so rewording a description does not change the id", () => {
+    const before = scoped("Old wording", { id: "pinned" }).describe("Old inner", { id: "mid" }).claim("Old claim", { id: "leaf" });
+    const after = scoped("New wording", { id: "pinned" }).describe("New inner", { id: "mid" }).claim("New claim", { id: "leaf" });
+    expect(before.id).toBe("pinned.mid.leaf");
+    expect(after.id).toBe("pinned.mid.leaf");
   });
 
-  it("records the calling file for every member, and marks the result as a pack", () => {
-    const pack = claims("packs-s", { one: "1", two: "2" });
-    expect(claimSites(pack.one)[0]).toMatch(/claims\.test\.ts$/);
-    expect(claimSites(pack.two)).toEqual(claimSites(pack.one));
-    expect(isClaimPack(pack)).toBe(true);
-    expect(isClaimPack({ one: pack.one })).toBe(false);
-    expect(isClaimPack(pack.one)).toBe(false);
-    expect(isClaimPack(null)).toBe(false);
+  it("yields valid ids for ordinary descriptions, and leaves invalid ones for validation to report", () => {
+    expect(isClaimId(scoped("Checkout").claim("An approved payment marks the order as paid").id)).toBe(true);
+    expect(isClaimId(scoped("2fa login").claim("works").id)).toBe(true);
+    expect(isClaimId(scoped("S").claim("c", { id: "2fa" }).id)).toBe(false);
+    expect(isClaimId(scoped("S", { id: "Bad Segment" }).claim("c").id)).toBe(false);
   });
 
-  it("returns a frozen object", () => {
-    expect(Object.isFrozen(claims("packs-f", { x: "d" }))).toBe(true);
+  it("records the calling file for a claim at every nesting level", () => {
+    const s = scoped("Sited");
+    expect(claimSites(s.claim("top"))[0]).toMatch(/claims\.test\.ts$/);
+    expect(claimSites(s.describe("inner").claim("nested"))[0]).toMatch(/claims\.test\.ts$/);
+  });
+
+  it("returns a frozen scope", () => {
+    expect(Object.isFrozen(scoped("Frozen"))).toBe(true);
   });
 });
 
@@ -92,7 +88,7 @@ describe("handleKey", () => {
     expect(handleKey("src/x.claim.ts", "failedPayment")).toBe("src/x.claim.ts#failedPayment");
   });
 
-  it("never lets a pack key alias an export, or one pack key another", () => {
+  it("never lets a member key alias an export, or one member key another", () => {
     const keys = [
       handleKey("f", "a.b"),
       handleKey("f", "a", "b"),

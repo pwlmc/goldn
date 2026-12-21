@@ -69,22 +69,30 @@ This guide follows the example project in [`examples/checkout`](examples/checkou
 
 ### Writing claims
 
-A claims file states what must be true. This is [`examples/checkout/src/checkout.claim.ts`](examples/checkout/src/checkout.claim.ts):
+A claims file states what must be true. Use `describe` to open a scope, and `claim` to declare a claim in it. This is [`examples/checkout/src/checkout.claim.ts`](examples/checkout/src/checkout.claim.ts):
 
 ```ts
-import { claims } from "@goldn/core";
+import { describe } from "@goldn/core";
 
-export const checkout = claims("checkout", {
-  successfulPayment: "An approved payment marks the order as paid",
-  failedPayment: "A declined payment marks the order as failed",
-  totalFormatting: "Order totals are formatted as dollars with two decimals",
-  refund: "A paid order can be refunded",
-});
+const checkout = describe("Checkout");
+
+export const checkoutClaims = {
+  successfulPayment: checkout.claim("An approved payment marks the order as paid"),
+  failedPayment: checkout.claim("A declined payment marks the order as failed", { id: "failed-payment" }),
+  totalFormatting: checkout.claim("Order totals are formatted as dollars with two decimals"),
+  refund: checkout.claim("A paid order can be refunded"),
+};
 ```
 
-`claims(name, descriptions)` returns one claim for each key. The id of a claim is `<name>.<key in kebab-case>`, for example `checkout.failed-payment`. If you reword a description, the id does not change.
+The scope `Checkout` adds `checkout.` to the id of each claim in it. The claim `failedPayment` sets `id: "failed-payment"`, so its id is `checkout.failed-payment`. The other claims derive their ids from their descriptions, for example `checkout.a-paid-order-can-be-refunded`. If you reword a derived description, the id changes. Set `id` to keep an id stable.
 
-For a single claim, use `claim(description, { id? })`. Without `id`, goldn derives the id from the description.
+A scope can contain other scopes. Each level adds one part to the id:
+
+```ts
+const payments = checkout.describe("Payments"); // ids start with checkout.payments.
+```
+
+For a claim that is not in a scope, use `claim(description, { id? })`.
 
 The full claims API is in [`@goldn/core`](packages/core/README.md#writing-claims).
 
@@ -97,11 +105,11 @@ This example is the Vitest test [`examples/checkout/src/checkout.test.ts`](examp
 ```ts
 import { describe, expect, it } from "vitest";
 import { satisfies } from "@goldn/vitest";
-import { checkout } from "./checkout.claim.ts";
+import { checkoutClaims } from "./checkout.claim.ts";
 import { newOrder, processPayment } from "./checkout.ts";
 
 describe("checkout", () => {
-  it(satisfies([checkout.successfulPayment, checkout.failedPayment]), () => {
+  it(satisfies([checkoutClaims.successfulPayment, checkoutClaims.failedPayment]), () => {
     const paid = processPayment(newOrder("o-1", 1999), "approved");
     expect(paid.status).toBe("paid");
 
@@ -109,7 +117,7 @@ describe("checkout", () => {
     expect(failed.status).toBe("failed");
   });
 
-  it.skip(satisfies(checkout.totalFormatting), () => {
+  it.skip(satisfies(checkoutClaims.totalFormatting), () => {
     expect(true).toBe(true);
   });
 });
@@ -125,7 +133,7 @@ npx goldn coverage --cwd examples/checkout
 goldn coverage (static analysis: no tests were run)
 
   ○ src/checkout.claim.ts (4 claims)
-    ○ uncovered A paid order can be refunded (checkout.refund)
+    ○ uncovered A paid order can be refunded (checkout.a-paid-order-can-be-refunded)
 
  Claim Files  1 uncovered (1)
       Claims  1 uncovered | 3 covered (4)
@@ -133,7 +141,7 @@ goldn coverage (static analysis: no tests were run)
     Duration  89ms
 ```
 
-In this example, `checkout.refund` is uncovered because no test satisfies it. The skipped test still covers `checkout.total-formatting`, because `goldn coverage` reads your test files and does not run them. It only shows that tests exist.
+In this example, no test satisfies the refund claim, so it is uncovered. The skipped test still covers the totals claim, because `goldn coverage` reads your test files and does not run them. It only shows that tests exist.
 
 For evidence, run your tests first, then run `goldn evidence`.
 
@@ -158,10 +166,10 @@ npx goldn evidence --cwd examples/checkout
 goldn evidence
 
   ○ src/checkout.claim.ts (4 claims) 1ms
-    ◌ inconclusive Order totals are formatted as dollars with two decimals (checkout.total-formatting)
+    ◌ inconclusive Order totals are formatted as dollars with two decimals (checkout.order-totals-are-formatted-as-dollars-with-two-decimals)
        · skipped tests: src/checkout.test.ts::checkout > Order totals are formatted as dollars with two decimals
      └─ (vitest) ↓ checkout > Order totals are formatted as dollars with two decimals [inconclusive] src/checkout.test.ts
-    ○ uncovered A paid order can be refunded (checkout.refund)
+    ○ uncovered A paid order can be refunded (checkout.a-paid-order-can-be-refunded)
        · no test declares this claim
 
  Claim Files  1 uncovered (1)

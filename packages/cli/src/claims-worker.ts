@@ -1,4 +1,4 @@
-import { claimSites, isClaimPack, registeredClaims } from "@goldn/core";
+import { claimSites, registeredClaims } from "@goldn/core";
 import type { Claim } from "@goldn/core";
 import { existsSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -22,13 +22,20 @@ const loaded: readonly Loaded[] = await files.reduce<Promise<readonly Loaded[]>>
 
 const claims: readonly Claim[] = registeredClaims();
 type Handle = { readonly file: string; readonly name: string; readonly member?: string; readonly claim: Claim };
-// An exported claim is a handle named after its export; a member of an exported pack also carries its key.
+const registered = (value: unknown): Claim | undefined => claims.find((c) => c === value);
+const isPlainObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+// An exported claim is a handle named after its export. A plain exported object holds one handle per member that is a
+// claim, so `export const checkoutClaims = { failedPayment: checkout.claim("…") }` makes `checkoutClaims.failedPayment`.
 const handles = loaded.flatMap((l) =>
   l.exports.flatMap(([name, value]): readonly Handle[] => {
-    const found = claims.find((c) => c === value);
+    const found = registered(value);
     if (found !== undefined) return [{ file: l.file, name, claim: found }];
-    return isClaimPack(value)
-      ? Object.entries(value as Readonly<Record<string, Claim>>).map(([key, claim]): Handle => ({ file: l.file, name, member: key, claim }))
+    return isPlainObject(value)
+      ? Object.entries(value).flatMap(([member, held]): readonly Handle[] => {
+          const c = registered(held);
+          return c === undefined ? [] : [{ file: l.file, name, member, claim: c }];
+        })
       : [];
   }),
 );

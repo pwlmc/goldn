@@ -11,10 +11,10 @@ npm install @goldn/core @goldn/vitest   # @goldn/core is the claim API your *.cl
 ```ts
 import { describe, it } from "vitest";
 import { satisfies } from "@goldn/vitest";
-import { checkout } from "./checkout.claim.ts";
+import { checkoutClaims } from "./checkout.claim.ts";
 
 describe("checkout", () => {
-  it(satisfies(checkout.failedPayment), () => {
+  it(satisfies(checkoutClaims.failedPayment), () => {
     // ...
   });
 });
@@ -24,7 +24,7 @@ describe("checkout", () => {
 
 - For one claim, the title is the description of the claim, as written.
 - For an array, the title joins the descriptions with " and ". Each description after the first starts with a lowercase letter: `An approved payment marks the order as paid and a declined payment marks the order as failed`. A first word with another capital letter, such as `API`, keeps its case.
-- With the optional second argument, that string is the title and goldn generates nothing: `it(satisfies(checkout.failedPayment, "Declined payments fail the order"), () => { ... })`. It must be a string literal.
+- With the optional second argument, that string is the title and goldn generates nothing: `it(satisfies(checkoutClaims.failedPayment, "Declined payments fail the order"), () => { ... })`. It must be a string literal.
 
 Modifiers work as usual: `it.only`, `it.skip`, `it.todo` and `test(...)`.
 
@@ -36,11 +36,11 @@ Modifiers work as usual: `it.only`, `it.skip`, `it.todo` and `test(...)`.
 
 A claim reference must be one of these:
 
-- A named or default import from a relative claims module: `import { checkout } from "./checkout.claim.ts"`, `import checkout from "./checkout.claim.ts"`.
-- A member of a namespace import of such a module: `import * as c from "./checkout.claim.ts"`, then `c.checkout`.
-- A key of an imported claim pack made with `claims(name, { … })`: `checkout.failedPayment`, `c.checkout.failedPayment`, or `checkout["needs-quotes"]` for a key that is not an identifier. A bracket key must be a string literal.
+- A named or default import from a relative claims module: `import { refund } from "./checkout.claim.ts"`, `import refund from "./checkout.claim.ts"`.
+- A member of a namespace import of such a module: `import * as c from "./checkout.claim.ts"`, then `c.refund`.
+- A member of an imported object of claims. The object is a plain object that holds claims (`export const checkoutClaims = { … }` or `export default { … }`). Write `checkoutClaims.failedPayment` or `c.checkoutClaims.failedPayment`. Write `checkoutClaims["needs-quotes"]` for a name that is not an identifier. A bracket name must be a string literal.
 
-goldn rejects local references (including a destructured pack key), imports from packages, type-only imports and shadowed names. The module must be a `*.claim.ts` file, because goldn loads only those files. A re-export from one (`barrel.claim.ts`) resolves. A barrel such as `index.ts` is not loaded, so goldn reports claims imported through it as unknown claim handles.
+goldn rejects local references (including a claim that you take out of an object by destructuring), imports from packages, type-only imports and shadowed names. The module must be a `*.claim.ts` file, because goldn loads only those files. A re-export from one (`barrel.claim.ts`) resolves. A barrel such as `index.ts` is not loaded, so goldn reports claims imported through it as unknown claim handles.
 
 Discovery raises an error diagnostic in these cases:
 

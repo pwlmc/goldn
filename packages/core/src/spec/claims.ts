@@ -1,13 +1,11 @@
-import type { Claim, ClaimId, ClaimOptions } from "./types.ts";
+import type { Claim, ClaimId, ClaimOptions, Scope, ScopeOptions } from "./types.ts";
 
 const REGISTRY_KEY = Symbol.for("goldn.claims");
 const SITES_KEY = Symbol.for("goldn.claim-sites");
-const PACKS_KEY = Symbol.for("goldn.claim-packs");
 
 type Holder = {
   [REGISTRY_KEY]?: Claim[];
   [SITES_KEY]?: WeakMap<Claim, readonly string[]>;
-  [PACKS_KEY]?: WeakSet<object>;
 };
 
 const registry = (): Claim[] => {
@@ -19,12 +17,6 @@ const registry = (): Claim[] => {
 const siteTable = (): WeakMap<Claim, readonly string[]> => {
   const g = globalThis as Holder;
   return (g[SITES_KEY] ??= new WeakMap());
-};
-
-// Every object `claims()` returned, so discovery can tell a pack from any other exported object.
-const packTable = (): WeakSet<object> => {
-  const g = globalThis as Holder;
-  return (g[PACKS_KEY] ??= new WeakSet());
 };
 
 const STACK_DEPTH = 64;
@@ -75,35 +67,23 @@ const register = (c: Claim, sites: readonly string[]): Claim => {
 export const claim = (description: string, options?: ClaimOptions): Claim =>
   register({ id: options?.id ?? deriveClaimId(description), description }, callerFiles(claim));
 
-/** `successfulPayment` -> `successful-payment`, `HTTPServer` -> `http-server`. */
-const kebabCase = (key: string): string =>
-  key
-    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
-    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+const joinId = (prefix: ClaimId, segment: ClaimId): ClaimId => `${prefix}.${segment}`;
 
-/**
- * Declares a pack of claims under one name and returns them by key: `claims("checkout", { failedPayment: "…" })`
- * registers the claim `checkout.failed-payment`. The id is `<name>.<key kebab-cased>`, so it does not change when the
- * description is reworded. A key or name that makes an invalid id is reported when the claims are validated.
- */
-export const claims = <const K extends string>(
-  name: string,
-  descriptions: Readonly<Record<K, string>>,
-): Readonly<Record<K, Claim>> => {
-  const sites = callerFiles(claims);
-  const entries = Object.entries(descriptions as Readonly<Record<string, string>>).map(
-    ([key, description]): readonly [string, Claim] => [key, register({ id: `${name}.${kebabCase(key)}`, description }, sites)],
-  );
-  const pack = Object.freeze(Object.fromEntries(entries) as Record<K, Claim>);
-  packTable().add(pack);
-  return pack;
+const scopeOf = (prefix: ClaimId): Scope => {
+  const scopedClaim = (description: string, options?: ClaimOptions): Claim =>
+    register({ id: joinId(prefix, options?.id ?? deriveClaimId(description)), description }, callerFiles(scopedClaim));
+  const nested = (description: string, options?: ScopeOptions): Scope =>
+    scopeOf(joinId(prefix, options?.id ?? deriveClaimId(description)));
+  return Object.freeze({ describe: nested, claim: scopedClaim });
 };
 
-/** Whether `value` is an object returned by `claims()`. */
-export const isClaimPack = (value: unknown): boolean => typeof value === "object" && value !== null && packTable().has(value);
+/**
+ * Opens a scope for related claims. Each claim declared through it has the id `<scope>.<claim>`, and a scope opened
+ * inside it adds one more segment, to any depth. A segment is `deriveClaimId(description)`, or the explicit `id` of
+ * the options; an id that is not valid is reported when the claims are validated.
+ */
+export const describe = (description: string, options?: ScopeOptions): Scope =>
+  scopeOf(options?.id ?? deriveClaimId(description));
 
 /** `A payment succeeds` -> `a payment succeeds`; a first word with another capital (`API`, `HTTPServer`) is kept as written. */
 const lowerFirst = (text: string): string => {
@@ -124,9 +104,9 @@ export const titleOfClaims = (items: readonly Pick<Claim, "description">[]): str
 const MEMBER_SEPARATOR = "\uD800";
 
 /**
- * Key of a claim handle in `Adapter.discover`'s `handles`: `<file>#<export>` for an exported claim, and for a member
- * of an exported pack `<file>#<export><separator><key>`. The separator cannot occur in an export name, so a pack key
- * never aliases an export, whatever either contains (an export named `a.b` is not key `b` of pack `a`).
+ * Key of a claim handle in `Adapter.discover`'s `handles`: `<file>#<export>` for an exported claim, and for a claim
+ * held by an exported object `<file>#<export><separator><member>`. The separator cannot occur in an export name, so a
+ * member key never aliases an export, whatever either contains (an export named `a.b` is not member `b` of export `a`).
  */
 export const handleKey = (file: string, exportName: string, member?: string): string =>
   member === undefined ? `${file}#${exportName}` : `${file}#${exportName}${MEMBER_SEPARATOR}${member}`;
@@ -134,7 +114,8 @@ export const handleKey = (file: string, exportName: string, member?: string): st
 export const registeredClaims = (): readonly Claim[] => [...registry()];
 
 /**
- * Files on the call stack where the claim was declared, innermost first: the module that called `claim()`, then its
- * callers. Lets discovery tell which claims file declared a claim, however it was imported. Empty when unknown.
+ * Files on the call stack where the claim was declared, innermost first: the module that called `claim()` or the
+ * `claim` of a scope, then its callers. Lets discovery tell which claims file declared a claim, however it was
+ * imported. Empty when unknown.
  */
 export const claimSites = (c: Claim): readonly string[] => siteTable().get(c) ?? [];

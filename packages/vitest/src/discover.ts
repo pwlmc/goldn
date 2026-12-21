@@ -38,7 +38,7 @@ const rootOf = (e: ts.Expression): string | undefined =>
 const literal = (e: ts.Expression | undefined): string | undefined =>
   e !== undefined && (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) ? e.text : undefined;
 
-/** An import of `name` from `module`; `member` is a key of the claim pack that export holds. */
+/** An import of `name` from `module`; `member` is a member of the exported object of claims that export holds. */
 type NamedImport = { readonly module: string; readonly name: string; readonly member?: string };
 
 /** Local name -> {module specifier, imported name} for value default and named imports from relative modules. */
@@ -156,12 +156,12 @@ const chainOf = (e: ts.Expression): { readonly root: ts.Identifier; readonly mem
 };
 
 const tooDeep = (label: string): Ref => ({
-  error: `claim reference "${label}" is nested too deep; reference a claim, or one key of a claim pack`,
+  error: `claim reference "${label}" is nested too deep; reference a claim, or one member of an object of claims`,
 });
 
 /**
  * Claim of an imported handle: a named or default import (`handle`), a member of a namespace import (`ns.handle`), or
- * a key of an imported claim pack (`pack.key`, `ns.pack.key`). A pack is exported by name or as the default.
+ * a member of an imported object of claims (`claims.member`, `ns.claims.member`). The object is exported by name or as the default.
  */
 const refOf = (e: ts.Expression, c: Ctx): Ref => {
   if (literal(e) !== undefined) return { error: "claim references must be imported claim handles, not string ids" };
@@ -182,7 +182,7 @@ const refOf = (e: ts.Expression, c: Ctx): Ref => {
   }
   const imp = c.imports.get(root.text);
   if (imp === undefined) {
-    return { error: `claim handle "${root.text}" must be a named import, a default import or a member of a namespace import (\`ns.handle\`), or a key of a claim pack (\`pack.key\`), from a relative \`*.claim.ts\` module (local and package imports are not supported)` };
+    return { error: `claim handle "${root.text}" must be a named import, a default import or a member of a namespace import (\`ns.handle\`), or a member of an object of claims (\`claims.member\`), from a relative \`*.claim.ts\` module (local and package imports are not supported)` };
   }
   const [member] = members;
   return members.length > 1 ? tooDeep(label) : lookup(c, member === undefined ? imp : { ...imp, member }, label);
