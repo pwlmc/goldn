@@ -10,8 +10,6 @@
 Oracle-Driven Development for the AI era.
 </p>
 
-<br />
-
 <p align="center">
   <a href="#installation">Installation</a> |
   <a href="#guide">Guide</a> |
@@ -20,6 +18,8 @@ Oracle-Driven Development for the AI era.
   <a href="#skill">Skill</a> |
   <a href="#license">License</a>
 </p>
+
+<br />
 
 ## Idea
 
