@@ -154,6 +154,20 @@ export const failedPayment = claim(
 );
 ```
 
+Related claims can be grouped into a pack with `claims(name, { key: description })`. It returns the claims by key,
+and each id is `<name>.<key kebab-cased>`, so rewording a description never changes its id:
+
+```ts
+import { claims } from "@goldn/core";
+
+export const checkoutClaims = claims("checkout", {
+  successfulPayment: "An approved payment marks the order as paid", // id: checkout.successful-payment
+  failedPayment: "A declined payment marks the order as failed", // id: checkout.failed-payment
+});
+```
+
+A test references a key of the pack: `satisfies(checkoutClaims.failedPayment, …)`.
+
 ### Satisfying claims
 
 A test satisfying them, from `examples/checkout/src/checkout.test.ts`:
@@ -283,6 +297,7 @@ The claim-authoring API. Every `*.claim.ts` file imports it from `@goldn/core`. 
 | Export                                      | Description                                                                                                                                                 |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `claim(description, options?)`              | Declares a claim (`options: { id? }`), registers it, and returns the `Claim` handle `{ id, description }`. The id defaults to `deriveClaimId(description)`. |
+| `claims(name, descriptions)`                | Declares a pack of claims: one claim per key, with the id `<name>.<key kebab-cased>`. Returns them by key, typed by the keys.                               |
 | `registeredClaims()`                        | Snapshot of the claims registered in this process.                                                                                                          |
 | `deriveClaimId(description)`                | Slug of the description: lowercase words joined by `-`, max 80 chars, `claim-` prefix if it does not start with a letter.                                   |
 | `isClaimId(s)`, `CLAIM_ID_PATTERN`          | Explicit claim ids: dot-separated lowercase kebab-case segments, e.g. `checkout.successful-payment`.                                                        |
@@ -300,7 +315,7 @@ Types: `Claim`, `ClaimId`, `ClaimOptions`, `Json`, `SpecError`.
 
 Reporter: `@goldn/vitest/reporter` default export, options `{ outputFile?: string }` (relative to the Vitest root; default `goldn-results/vitest-<pid>.json`). It records every test (`testId` = module path relative to the Vitest root `::` full name joined by `>`, plus claim ids) and writes a `ResultsFile` at the end of the run.
 
-Declarations are found statically. Claims must be passed as handles that are named or default imports from a relative claims module (`import { failedPayment } from "./checkout.claim.ts"`, `import failedPayment from "./checkout.claim.ts"`) or members of a namespace import of one (`import * as checkout from "./checkout.claim.ts"`, then `checkout.failedPayment`); local, re-exported, package-imported, type-only or shadowed references are rejected. Test and `describe` titles must be string literals or the `description` of such a handle (`it(failedPayment.description, satisfies(failedPayment, …))`). Anything else raises an `unresolvable-declaration` diagnostic.
+Declarations are found statically. Claims must be passed as handles that are named or default imports from a relative claims module (`import { failedPayment } from "./checkout.claim.ts"`, `import failedPayment from "./checkout.claim.ts"`) or members of a namespace import of one (`import * as checkout from "./checkout.claim.ts"`, then `checkout.failedPayment`), or keys of an imported claim pack (`checkoutClaims.failedPayment`, `checkoutClaims["needs-quotes"]`, `checkout.checkoutClaims.failedPayment`); a bracket key must be a string literal. Local (including a destructured pack key), package-imported, type-only or shadowed references are rejected. The module must be a `*.claim.ts` file, because those are the files goldn loads: a re-export from one (`barrel.claim.ts`) resolves, but a barrel such as `index.ts` is not loaded, so handles imported through it are reported as unknown claim handles. Test and `describe` titles must be string literals or the `description` of such a handle (`it(failedPayment.description, satisfies(failedPayment, …))`). Anything else raises an `unresolvable-declaration` diagnostic.
 
 Tests of one file need distinct full titles (the `describe` titles plus the test title), because results are matched to declarations by title. Tests that share one raise a `duplicate-test-title` error when at least one of them declares a claim, and none of them counts as evidence. A test without `satisfies` counts too, because its result would merge into the declared test's. Two claims with the same description used as titles collide this way.
 

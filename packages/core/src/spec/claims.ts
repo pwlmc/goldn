@@ -2,8 +2,13 @@ import type { Claim, ClaimId, ClaimOptions } from "./types.ts";
 
 const REGISTRY_KEY = Symbol.for("goldn.claims");
 const SITES_KEY = Symbol.for("goldn.claim-sites");
+const PACKS_KEY = Symbol.for("goldn.claim-packs");
 
-type Holder = { [REGISTRY_KEY]?: Claim[]; [SITES_KEY]?: WeakMap<Claim, readonly string[]> };
+type Holder = {
+  [REGISTRY_KEY]?: Claim[];
+  [SITES_KEY]?: WeakMap<Claim, readonly string[]>;
+  [PACKS_KEY]?: WeakSet<object>;
+};
 
 const registry = (): Claim[] => {
   const g = globalThis as Holder;
@@ -16,15 +21,21 @@ const siteTable = (): WeakMap<Claim, readonly string[]> => {
   return (g[SITES_KEY] ??= new WeakMap());
 };
 
+// Every object `claims()` returned, so discovery can tell a pack from any other exported object.
+const packTable = (): WeakSet<object> => {
+  const g = globalThis as Holder;
+  return (g[PACKS_KEY] ??= new WeakSet());
+};
+
 const STACK_DEPTH = 64;
 
-/** Files of the call stack above the caller of `claim`, innermost first (`file://` URLs for ES modules). */
-const callerFiles = (): readonly string[] => {
+/** Files of the call stack above the caller of `above`, innermost first (`file://` URLs for ES modules). */
+const callerFiles = (above: (...args: never[]) => unknown): readonly string[] => {
   const { prepareStackTrace, stackTraceLimit } = Error;
   Error.prepareStackTrace = (_, frames) => frames;
   Error.stackTraceLimit = STACK_DEPTH;
   const holder: { stack?: unknown } = {};
-  Error.captureStackTrace(holder, claim);
+  Error.captureStackTrace(holder, above);
   const frames = holder.stack; // formatted lazily, so it must be read while `prepareStackTrace` is ours
   Error.prepareStackTrace = prepareStackTrace;
   Error.stackTraceLimit = stackTraceLimit;
@@ -54,13 +65,56 @@ export const deriveClaimId = (description: string): ClaimId => {
   return /^[a-z]/.test(slug) ? slug : `claim-${slug}`.replace(/-+$/g, "");
 };
 
-/** Declares a claim, registers it for discovery, and returns it as a handle for `satisfies`. Never throws. */
-export const claim = (description: string, options?: ClaimOptions): Claim => {
-  const c: Claim = { id: options?.id ?? deriveClaimId(description), description };
+const register = (c: Claim, sites: readonly string[]): Claim => {
   registry().push(c);
-  siteTable().set(c, callerFiles());
+  siteTable().set(c, sites);
   return c;
 };
+
+/** Declares a claim, registers it for discovery, and returns it as a handle for `satisfies`. Never throws. */
+export const claim = (description: string, options?: ClaimOptions): Claim =>
+  register({ id: options?.id ?? deriveClaimId(description), description }, callerFiles(claim));
+
+/** `successfulPayment` -> `successful-payment`, `HTTPServer` -> `http-server`. */
+const kebabCase = (key: string): string =>
+  key
+    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+/**
+ * Declares a pack of claims under one name and returns them by key: `claims("checkout", { failedPayment: "…" })`
+ * registers the claim `checkout.failed-payment`. The id is `<name>.<key kebab-cased>`, so it does not change when the
+ * description is reworded. A key or name that makes an invalid id is reported when the claims are validated.
+ */
+export const claims = <const K extends string>(
+  name: string,
+  descriptions: Readonly<Record<K, string>>,
+): Readonly<Record<K, Claim>> => {
+  const sites = callerFiles(claims);
+  const entries = Object.entries(descriptions as Readonly<Record<string, string>>).map(
+    ([key, description]): readonly [string, Claim] => [key, register({ id: `${name}.${kebabCase(key)}`, description }, sites)],
+  );
+  const pack = Object.freeze(Object.fromEntries(entries) as Record<K, Claim>);
+  packTable().add(pack);
+  return pack;
+};
+
+/** Whether `value` is an object returned by `claims()`. */
+export const isClaimPack = (value: unknown): boolean => typeof value === "object" && value !== null && packTable().has(value);
+
+// U+D800 is a lone surrogate, which a well-formed export name can never contain, so no export name can imitate it.
+const MEMBER_SEPARATOR = "\uD800";
+
+/**
+ * Key of a claim handle in `Adapter.discover`'s `handles`: `<file>#<export>` for an exported claim, and for a member
+ * of an exported pack `<file>#<export><separator><key>`. The separator cannot occur in an export name, so a pack key
+ * never aliases an export, whatever either contains (an export named `a.b` is not key `b` of pack `a`).
+ */
+export const handleKey = (file: string, exportName: string, member?: string): string =>
+  member === undefined ? `${file}#${exportName}` : `${file}#${exportName}${MEMBER_SEPARATOR}${member}`;
 
 export const registeredClaims = (): readonly Claim[] => [...registry()];
 

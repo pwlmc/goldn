@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { handleKey } from "@goldn/core";
 import type { Claim } from "@goldn/core";
 import { discoverInSource } from "./discover.ts";
 
@@ -263,8 +264,8 @@ describe("discoverInSource", () => {
       ["a member the module does not export", [`it("a", satisfies(c.missing, () => {}));`], /"c\.missing" imported from "\.\/x\.claim\.ts" is not a known claim handle/],
       ["the namespace itself", [`it("a", satisfies(c, () => {}));`], /namespace import, not a claim handle/],
       ["the namespace's description as a title", [`it(c.description, satisfies(c.other, () => {}));`], /namespace import, not a claim handle/],
-      ["a nested member", [`it("a", satisfies(c.other.id, () => {}));`], /imported claim handle or an array/],
-      ["an element access", [`it("a", satisfies(c["other"], () => {}));`], /imported claim handle or an array/],
+      ["a nested member", [`it("a", satisfies(c.other.id, () => {}));`], /"c\.other\.id" imported from "\.\/x\.claim\.ts" is not a known claim handle/],
+      ["a computed element access", [`it("a", satisfies(c[name], () => {}));`], /imported claim handle or an array/],
       ["a namespace shadowed by a parameter", [`describe("d", (c) => { it("a", satisfies(c.other, () => {})); });`], /shadowed/],
     ])("rejects %s", (_name, lines, message) => {
       const r = run(lines);
@@ -333,6 +334,125 @@ describe("discoverInSource", () => {
       expect(r.declarations).toEqual([]);
       expect(r.diagnostics).toHaveLength(1);
       expect(r.diagnostics[0]?.message).toMatch(message);
+    });
+  });
+
+  describe("claim packs", () => {
+    const packs: ReadonlyMap<string, Claim> = new Map([
+      [handleKey("x.claim.ts", "checkoutClaims", "failedPayment"), claim("checkout.failed-payment", "A failed payment leaves the order unpaid")],
+      [handleKey("x.claim.ts", "checkoutClaims", "successfulPayment"), claim("checkout.successful-payment", "A successful payment completes the checkout")],
+      [handleKey("x.claim.ts", "checkoutClaims", "needs-quotes"), claim("checkout.needs-quotes", "A key that is not an identifier")],
+      [handleKey("y.claim.ts", "checkoutClaims", "failedPayment"), claim("other.failed-payment", "Another failure")],
+      [handleKey("x.claim.ts", "default", "emptyCart"), claim("cart.empty-cart", "An empty cart cannot be checked out")],
+      [handleKey("x.claim.ts", "a.b"), claim("alias.export", "An export named a.b")],
+      [handleKey("x.claim.ts", "a", "b"), claim("alias.member", "Key b of pack a")],
+    ]);
+    const run = (lines: readonly string[]) => discoverInSource("x.test.ts", src(lines), packs);
+
+    it("resolves pack.key as a claim reference and as a title", () => {
+      const r = run([
+        `import { checkoutClaims } from "./x.claim.ts";`,
+        `it(checkoutClaims.failedPayment.description, satisfies(checkoutClaims.failedPayment, () => {}));`,
+      ]);
+      expect(r.diagnostics).toEqual([]);
+      expect(r.declarations).toEqual([
+        {
+          claimId: "checkout.failed-payment",
+          testId: "x.test.ts::A failed payment leaves the order unpaid",
+          framework: "vitest",
+          file: "x.test.ts",
+          name: "A failed payment leaves the order unpaid",
+          line: 2,
+        },
+      ]);
+    });
+
+    it("accepts keys of an aliased pack in an array", () => {
+      const r = run([
+        `import { checkoutClaims as cc } from "./x.claim.ts";`,
+        `it("t", satisfies([cc.failedPayment, cc.successfulPayment], () => {}));`,
+      ]);
+      expect(r.diagnostics).toEqual([]);
+      expect(r.declarations.map((d) => d.claimId)).toEqual(["checkout.failed-payment", "checkout.successful-payment"]);
+    });
+
+    it("resolves a default-exported pack and a pack reached through a namespace", () => {
+      const r = run([
+        `import cart from "./x.claim.ts";`,
+        `import * as all from "./x.claim.ts";`,
+        `it("one", satisfies(cart.emptyCart, () => {}));`,
+        `it("two", satisfies(all.default.emptyCart, () => {}));`,
+        `it("three", satisfies(all.checkoutClaims.successfulPayment, () => {}));`,
+      ]);
+      expect(r.diagnostics).toEqual([]);
+      expect(r.declarations.map((d) => [d.name, d.claimId])).toEqual([
+        ["one", "cart.empty-cart"],
+        ["two", "cart.empty-cart"],
+        ["three", "checkout.successful-payment"],
+      ]);
+    });
+
+    it("keeps same-named packs of different modules apart", () => {
+      const r = run([
+        `import { checkoutClaims as a } from "./x.claim.ts";`,
+        `import { checkoutClaims as b } from "./y.claim.ts";`,
+        `it("one", satisfies(a.failedPayment, () => {}));`,
+        `it("two", satisfies(b.failedPayment, () => {}));`,
+      ]);
+      expect(r.declarations.map((d) => [d.name, d.claimId])).toEqual([
+        ["one", "checkout.failed-payment"],
+        ["two", "other.failed-payment"],
+      ]);
+    });
+
+    it.each([
+      ["a key the pack does not have", `it("a", satisfies(checkoutClaims.missing, () => {}));`, /"checkoutClaims\.missing" imported from "\.\/x\.claim\.ts" is not a known claim handle/],
+      ["the pack itself", `it("a", satisfies(checkoutClaims, () => {}));`, /not a known claim handle/],
+      ["a member of a key", `it("a", satisfies(checkoutClaims.failedPayment.id, () => {}));`, /nested too deep/],
+      ["a member of a key through a namespace", `it("a", satisfies(all.checkoutClaims.failedPayment.id, () => {}));`, /nested too deep/],
+      ["a destructured key", `const { failedPayment } = checkoutClaims;\nit("a", satisfies(failedPayment, () => {}));`, /named import/],
+      ["a pack shadowed by a parameter", `describe("d", (checkoutClaims) => { it("a", satisfies(checkoutClaims.failedPayment, () => {})); });`, /shadowed/],
+      ["a computed key", `it("a", satisfies(checkoutClaims[key], () => {}));`, /imported claim handle or an array/],
+    ])("rejects %s", (_name, body, message) => {
+      const r = run([`import { checkoutClaims } from "./x.claim.ts";`, `import * as all from "./x.claim.ts";`, body]);
+      expect(r.declarations).toEqual([]);
+      expect(r.diagnostics).toHaveLength(1);
+      expect(r.diagnostics[0]?.message).toMatch(message);
+    });
+
+    it("resolves literal bracket keys: for a key that is not an identifier, and for any member", () => {
+      const r = run([
+        `import { checkoutClaims } from "./x.claim.ts";`,
+        `import * as all from "./x.claim.ts";`,
+        `it("one", satisfies(checkoutClaims["needs-quotes"], () => {}));`,
+        `it("two", satisfies(all["checkoutClaims"]["failedPayment"], () => {}));`,
+        `it(checkoutClaims["needs-quotes"].description, satisfies(checkoutClaims['failedPayment'], () => {}));`,
+      ]);
+      expect(r.diagnostics).toEqual([]);
+      expect(r.declarations.map((d) => [d.name, d.claimId])).toEqual([
+        ["one", "checkout.needs-quotes"],
+        ["two", "checkout.failed-payment"],
+        ["A key that is not an identifier", "checkout.failed-payment"],
+      ]);
+    });
+
+    it("resolves a bracket key on a namespace of plain claims", () => {
+      const r = discoverInSource("x.test.ts", src([`import * as c from "./x.claim.ts";`, `it("t", satisfies(c["other"], () => {}));`]), handles);
+      expect(r.diagnostics).toEqual([]);
+      expect(r.declarations.map((d) => d.claimId)).toEqual(["a.other"]);
+    });
+
+    it("keeps an export named `a.b` apart from key `b` of pack `a`", () => {
+      const r = run([
+        `import { "a.b" as ab, a } from "./x.claim.ts";`,
+        `it("one", satisfies(ab, () => {}));`,
+        `it("two", satisfies(a.b, () => {}));`,
+      ]);
+      expect(r.diagnostics).toEqual([]);
+      expect(r.declarations.map((d) => [d.name, d.claimId])).toEqual([
+        ["one", "alias.export"],
+        ["two", "alias.member"],
+      ]);
     });
   });
 

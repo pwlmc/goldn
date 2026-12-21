@@ -1,4 +1,4 @@
-import { claimSites, registeredClaims } from "@goldn/core";
+import { claimSites, isClaimPack, registeredClaims } from "@goldn/core";
 import type { Claim } from "@goldn/core";
 import { existsSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -21,10 +21,15 @@ const loaded: readonly Loaded[] = await files.reduce<Promise<readonly Loaded[]>>
 );
 
 const claims: readonly Claim[] = registeredClaims();
+type Handle = { readonly file: string; readonly name: string; readonly member?: string; readonly claim: Claim };
+// An exported claim is a handle named after its export; a member of an exported pack also carries its key.
 const handles = loaded.flatMap((l) =>
-  l.exports.flatMap(([name, value]): readonly { readonly file: string; readonly name: string; readonly claim: Claim }[] => {
+  l.exports.flatMap(([name, value]): readonly Handle[] => {
     const found = claims.find((c) => c === value);
-    return found === undefined ? [] : [{ file: l.file, name, claim: found }];
+    if (found !== undefined) return [{ file: l.file, name, claim: found }];
+    return isClaimPack(value)
+      ? Object.entries(value as Readonly<Record<string, Claim>>).map(([key, claim]): Handle => ({ file: l.file, name, member: key, claim }))
+      : [];
   }),
 );
 const failures = loaded.flatMap((l) => (l.failure === undefined ? [] : [l.failure]));

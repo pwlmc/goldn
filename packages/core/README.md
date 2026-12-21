@@ -10,7 +10,7 @@ npm install @goldn/core
 
 ## Exports
 
-- `claim(description, options?)`, `deriveClaimId`, `isClaimId`, `validateClaim`, `claimsToJson`, `claimsFromJson`: the claim API. It is also available from `@goldn/core/spec` without the engine.
+- `claim(description, options?)`, `claims(name, descriptions)`, `deriveClaimId`, `handleKey`, `isClaimId`, `validateClaim`, `claimsToJson`, `claimsFromJson`: the claim API. It is also available from `@goldn/core/spec` without the engine.
 - `buildRegistry`, `resolveDeclarations`, `selectClaims`: the claim registry and the claim-to-test graph.
 - `collectEvidence`, `evaluateClaim`, `buildReport`: evidence and claim statuses (`uncovered`, `declared`, `inconclusive`, `failed`, `passed`).
 - `serializeResults`, `parseResults`, `mergeResults`: the results file written by test reporters and read by `goldn evidence`.

@@ -2,6 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, posix, relative, sep } from "node:path";
 import ts from "typescript";
 import { TaskEither } from "ok-fp";
+import { handleKey } from "@goldn/core";
 import type { Declaration, Diagnostic, AdapterDiscovery } from "@goldn/core";
 import type { Claim } from "@goldn/core";
 
@@ -34,7 +35,8 @@ const rootOf = (e: ts.Expression): string | undefined =>
 const literal = (e: ts.Expression | undefined): string | undefined =>
   e !== undefined && (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) ? e.text : undefined;
 
-type NamedImport = { readonly module: string; readonly name: string };
+/** An import of `name` from `module`; `member` is a key of the claim pack that export holds. */
+type NamedImport = { readonly module: string; readonly name: string; readonly member?: string };
 
 /** Local name -> {module specifier, imported name} for value default and named imports from relative modules. */
 const importedNames = (sf: ts.SourceFile): ReadonlyMap<string, NamedImport> =>
@@ -75,7 +77,7 @@ const namespaceImports = (sf: ts.SourceFile): ReadonlyMap<string, string> =>
 const handleKeys = (file: string, imp: NamedImport): readonly string[] => {
   const resolved = posix.normalize(posix.join(posix.dirname(file), imp.module));
   const twin = resolved.endsWith(".mjs") ? resolved.slice(0, -4) + ".mts" : resolved.endsWith(".js") ? resolved.slice(0, -3) + ".ts" : undefined;
-  return [resolved, ...(twin === undefined ? [] : [twin])].map((p) => `${p}#${imp.name}`);
+  return [resolved, ...(twin === undefined ? [] : [twin])].map((p) => handleKey(p, imp.name, imp.member));
 };
 
 const bindingNames = (n: ts.BindingName): readonly string[] =>
@@ -138,26 +140,49 @@ const lookup = (c: Ctx, imp: NamedImport, label: string): Ref => {
   return claim === undefined ? { error: `"${label}" imported from "${imp.module}" is not a known claim handle` } : { claim };
 };
 
-/** Claim of an imported handle: a named import (`handle`) or a member of a namespace import (`ns.handle`). */
+/**
+ * `a.b.c`, `a["b"].c` as its root identifier and the members after it; undefined for anything else (calls,
+ * computed keys, …). A bracket key must be a string literal, which is how a key that is not an identifier is written.
+ */
+const chainOf = (e: ts.Expression): { readonly root: ts.Identifier; readonly members: readonly string[] } | undefined => {
+  if (ts.isIdentifier(e)) return { root: e, members: [] };
+  if (!ts.isPropertyAccessExpression(e) && !ts.isElementAccessExpression(e)) return undefined;
+  const member = ts.isPropertyAccessExpression(e) ? e.name.text : literal(e.argumentExpression);
+  const inner = member === undefined ? undefined : chainOf(e.expression);
+  return member === undefined || inner === undefined ? undefined : { root: inner.root, members: [...inner.members, member] };
+};
+
+const tooDeep = (label: string): Ref => ({
+  error: `claim reference "${label}" is nested too deep; reference a claim, or one key of a claim pack`,
+});
+
+/**
+ * Claim of an imported handle: a named or default import (`handle`), a member of a namespace import (`ns.handle`), or
+ * a key of an imported claim pack (`pack.key`, `ns.pack.key`). A pack is exported by name or as the default.
+ */
 const refOf = (e: ts.Expression, c: Ctx): Ref => {
   if (literal(e) !== undefined) return { error: "claim references must be imported claim handles, not string ids" };
-  if (ts.isPropertyAccessExpression(e) && ts.isIdentifier(e.expression)) {
-    const module = c.namespaces.get(e.expression.text);
-    if (module !== undefined) {
-      return isShadowed(e.expression)
-        ? { error: `claim handle namespace "${e.expression.text}" is shadowed by a local declaration` }
-        : lookup(c, { module, name: e.name.text }, `${e.expression.text}.${e.name.text}`);
+  const chain = chainOf(e);
+  if (chain === undefined) return { error: "claim reference must be an imported claim handle or an array of those" };
+  const { root, members } = chain;
+  const label = [root.text, ...members].join(".");
+  if (isShadowed(root)) return { error: `claim handle "${root.text}" is shadowed by a local declaration` };
+  const module = c.namespaces.get(root.text);
+  if (module !== undefined) {
+    if (members.length === 0) {
+      return { error: `"${root.text}" is a namespace import, not a claim handle; reference one of its exports as ${root.text}.<name>` };
     }
+    const [name, member] = members;
+    return members.length > 2 || name === undefined
+      ? tooDeep(label)
+      : lookup(c, { module, name, ...(member === undefined ? {} : { member }) }, label);
   }
-  if (!ts.isIdentifier(e)) return { error: "claim reference must be an imported claim handle or an array of those" };
-  if (isShadowed(e)) return { error: `claim handle "${e.text}" is shadowed by a local declaration` };
-  if (c.namespaces.has(e.text)) {
-    return { error: `"${e.text}" is a namespace import, not a claim handle; reference one of its exports as ${e.text}.<name>` };
+  const imp = c.imports.get(root.text);
+  if (imp === undefined) {
+    return { error: `claim handle "${root.text}" must be a named import, a default import or a member of a namespace import (\`ns.handle\`), or a key of a claim pack (\`pack.key\`), from a relative \`*.claim.ts\` module (local and package imports are not supported)` };
   }
-  const imp = c.imports.get(e.text);
-  return imp === undefined
-    ? { error: `claim handle "${e.text}" must be a named import, a default import or a member of a namespace import (\`ns.handle\`) from a relative claims module (local, re-exported and package imports are not supported)` }
-    : lookup(c, imp, e.text);
+  const [member] = members;
+  return members.length > 1 ? tooDeep(label) : lookup(c, member === undefined ? imp : { ...imp, member }, label);
 };
 
 /** Claim ids from a reference or array of references, or the first error. */

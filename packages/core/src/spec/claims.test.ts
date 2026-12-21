@@ -1,6 +1,6 @@
 import { isClaimId } from "./validate.ts";
 import { describe, expect, it } from "vitest";
-import { claim, claimSites, deriveClaimId, registeredClaims } from "./claims.ts";
+import { claim, claims, claimSites, deriveClaimId, handleKey, isClaimPack, registeredClaims } from "./claims.ts";
 
 describe("claim", () => {
   it("records the file that called claim(), innermost first, outside the claim itself", () => {
@@ -34,6 +34,74 @@ describe("claim", () => {
   });
   it("prefers an explicit id", () => {
     expect(claim("Whatever", { id: "x.explicit" }).id).toBe("x.explicit");
+  });
+});
+
+describe("claims", () => {
+  it("registers one claim per key, with the id `<name>.<key kebab-cased>`", () => {
+    const pack = claims("packs-a", { successfulPayment: "A payment succeeds", failedPayment: "A payment fails" });
+    expect(pack.successfulPayment).toEqual({ id: "packs-a.successful-payment", description: "A payment succeeds" });
+    expect(pack.failedPayment).toEqual({ id: "packs-a.failed-payment", description: "A payment fails" });
+    const registered = registeredClaims();
+    expect(registered).toContain(pack.successfulPayment);
+    expect(registered).toContain(pack.failedPayment);
+    expect(registered.filter((c) => c.id.startsWith("packs-a."))).toHaveLength(2);
+  });
+
+  it("does not change an id when the description is reworded", () => {
+    const before = claims("packs-b", { refund: "A paid order can be refunded" });
+    const after = claims("packs-b", { refund: "Refunds are possible for paid orders" });
+    expect(after.refund.id).toBe(before.refund.id);
+  });
+
+  it.each([
+    ["successfulPayment", "successful-payment"],
+    ["HTTPServer", "http-server"],
+    ["parseHTMLString", "parse-html-string"],
+    ["already-kebab", "already-kebab"],
+    ["snake_case_key", "snake-case-key"],
+    ["retries2", "retries2"],
+    ["a1B", "a1-b"],
+  ])("kebab-cases the key %s to %s", (key, segment) => {
+    expect(Object.values(claims("packs-k", { [key]: "d" }))[0]?.id).toBe(`packs-k.${segment}`);
+  });
+
+  it("yields valid ids for ordinary names and keys, and leaves invalid ones for validation to report", () => {
+    expect(isClaimId(claims("cart", { emptyCart: "d" }).emptyCart.id)).toBe(true);
+    expect(isClaimId(claims("cart", { "2fa": "d" })["2fa"].id)).toBe(false);
+    expect(isClaimId(claims("Bad Name", { ok: "d" }).ok.id)).toBe(false);
+  });
+
+  it("records the calling file for every member, and marks the result as a pack", () => {
+    const pack = claims("packs-s", { one: "1", two: "2" });
+    expect(claimSites(pack.one)[0]).toMatch(/claims\.test\.ts$/);
+    expect(claimSites(pack.two)).toEqual(claimSites(pack.one));
+    expect(isClaimPack(pack)).toBe(true);
+    expect(isClaimPack({ one: pack.one })).toBe(false);
+    expect(isClaimPack(pack.one)).toBe(false);
+    expect(isClaimPack(null)).toBe(false);
+  });
+
+  it("returns a frozen object", () => {
+    expect(Object.isFrozen(claims("packs-f", { x: "d" }))).toBe(true);
+  });
+});
+
+describe("handleKey", () => {
+  it("is `<file>#<export>` for an exported claim", () => {
+    expect(handleKey("src/x.claim.ts", "failedPayment")).toBe("src/x.claim.ts#failedPayment");
+  });
+
+  it("never lets a pack key alias an export, or one pack key another", () => {
+    const keys = [
+      handleKey("f", "a.b"),
+      handleKey("f", "a", "b"),
+      handleKey("f", "a", "b.c"),
+      handleKey("f", "a.b", "c"),
+      handleKey("f", "a", ""),
+      handleKey("f", "a"),
+    ];
+    expect(new Set(keys).size).toBe(keys.length);
   });
 });
 

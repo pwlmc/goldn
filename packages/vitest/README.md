@@ -23,7 +23,7 @@ describe("checkout", () => {
 });
 ```
 
-`satisfies` takes a claim handle, or an array of them, and declares that the test is responsible for it. A passing test is evidence for the claim, not proof. Handles must be named or default imports from a relative `*.claim.ts` module, or members of a namespace import of one (`import * as claims from "./checkout.claim.ts"`, then `claims.failedPayment`). Test titles must be string literals or the `description` of such a handle, because `goldn coverage` finds them by static analysis:
+`satisfies` takes a claim handle, or an array of them, and declares that the test is responsible for it. A passing test is evidence for the claim, not proof. Handles must be named or default imports from a relative `*.claim.ts` module, members of a namespace import of one (`import * as claims from "./checkout.claim.ts"`, then `claims.failedPayment`), or keys of a claim pack made with `claims(name, { … })` (`checkoutClaims.failedPayment`, or `checkoutClaims["needs-quotes"]` for a key that is not an identifier). Test titles must be string literals or the `description` of such a handle, because `goldn coverage` finds them by static analysis:
 
 ```ts
 it(

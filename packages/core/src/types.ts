@@ -122,8 +122,10 @@ export type Selection = {
  * Framework adapter: statically finds `satisfies` declarations. It never runs tests; test execution
  * happens in the project's own CI processes, whose reporters write a `ResultsFile` (see below).
  * `handles` maps `<posix path of the claims file relative to root>#<export name>` (e.g.
- * "src/checkout.claim.ts#successfulPayment") to the claim that export holds (its id and description). Adapters
- * resolve a test's claim-handle reference to a key via its actual import binding, never by bare name.
+ * "src/checkout.claim.ts#successfulPayment") to the claim that export holds (its id and description). A member of an
+ * exported claim pack (`claims(...)`) has its own key, one per pack key. Build keys with `handleKey(file, exportName,
+ * member?)`: it keeps an export and a pack key distinct, whatever either contains. Adapters resolve a test's
+ * claim-handle reference to a key via its actual import binding, never by bare name.
  */
 export type Adapter = {
   readonly name: string;
