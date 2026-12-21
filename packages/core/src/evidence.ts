@@ -10,7 +10,7 @@ export const collectEvidence = (
   declarations.flatMap((d): readonly Evidence[] => {
     const r = results.find((x) => x.testId === d.testId);
     if (r === undefined) return [];
-    const base = { claimId: d.claimId, testId: d.testId, provider: r.framework };
+    const base = { claimId: d.claimId, testId: d.testId, provider: r.framework, durationMs: r.durationMs };
     return r.claimIds !== undefined && !r.claimIds.includes(d.claimId)
       ? [
           {

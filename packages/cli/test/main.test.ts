@@ -41,7 +41,7 @@ describe("main: evidence", () => {
     const h = harness({ declarations: [broken] });
     expect(await main(["evidence", writeResults("r.json", [passed(broken)])], h.io)).toBe(0);
     expect(h.out.join("")).toContain("goldn evidence");
-    expect(h.out.join("")).toContain("Summary:");
+    expect(h.out.join("")).toContain("Claim Files  1 passed (1)");
   });
 
   it("1 when a claim failed", async () => {
@@ -100,8 +100,27 @@ describe("main: coverage", () => {
     expect(await main(["coverage"], h.io)).toBe(0);
     const out = h.out.join("");
     expect(out).toContain("goldn coverage (static analysis: no tests were run)");
-    expect(out).toContain("[not run]");
-    expect(out).toContain("1 declared");
+    expect(out).toContain("Claim Files  1 covered (1)");
+    expect(out).not.toContain("[not run]");
+  });
+
+  it("expands covered claims only with --verbose", async () => {
+    const quiet = harness({ declarations: [broken] });
+    await main(["coverage"], quiet.io);
+    expect(quiet.out.join("")).not.toContain("✔ covered");
+    const verbose = harness({ declarations: [broken] });
+    await main(["coverage", "--verbose"], verbose.io);
+    expect(verbose.out.join("")).toContain("✔ covered");
+  });
+
+  it("prints the start time and how long the run took, read from the clock", async () => {
+    const start = new Date(2026, 11, 21, 15, 26, 30).getTime(); // local time, so the clock reads the same in any zone
+    const ticks = [start, start + 554];
+    const h = harness({ declarations: [broken] });
+    await main(["coverage"], { ...h.io, now: () => ticks.shift() ?? 0 });
+    const out = h.out.join("");
+    expect(out).toContain("Start at  15:26:30");
+    expect(out).toContain("Duration  554ms");
   });
 
   it("1 when a claim is uncovered", async () => {

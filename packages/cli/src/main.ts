@@ -4,7 +4,7 @@ import { vitestAdapter } from "@goldn/vitest";
 import type { Adapter, Report, Selection } from "@goldn/core";
 import { helpText, parseArgs } from "./args.ts";
 import type { CoverageCommand, EvidenceCommand } from "./args.ts";
-import { formatHuman } from "./format.ts";
+import { formatCoverage, formatHuman } from "./format.ts";
 import { loadResults } from "./results-files.ts";
 import type { LoadedResults } from "./results-files.ts";
 import { analyze } from "./runner.ts";
@@ -15,6 +15,8 @@ export type Io = {
   readonly cwd: () => string;
   readonly adapters: readonly Adapter[];
   readonly color?: boolean;
+  /** Clock in epoch milliseconds; defaults to `Date.now`. */
+  readonly now?: () => number;
 };
 
 const defaultIo: Io = {
@@ -24,8 +26,6 @@ const defaultIo: Io = {
   adapters: [vitestAdapter],
   color: process.stdout.isTTY === true && process.env.NO_COLOR === undefined,
 };
-
-const COVERAGE_TITLE = "goldn coverage (static analysis: no tests were run)";
 
 const toSelection = (cmd: CoverageCommand | EvidenceCommand): Selection => ({
   ...(cmd.claims.length > 0 ? { claimIds: cmd.claims } : {}),
@@ -37,6 +37,8 @@ const exitCode = (cmd: CoverageCommand | EvidenceCommand, report: Report): numbe
   report.summary.uncovered > 0 || hasError(report) || (cmd.kind === "evidence" && report.summary.failed > 0) ? 1 : 0;
 
 const execute = (cmd: CoverageCommand | EvidenceCommand, io: Io): TaskEither<string, number> => {
+  const now = io.now ?? Date.now;
+  const startedAt = now();
   const root = resolve(io.cwd(), cmd.cwd ?? ".");
   const loaded: TaskEither<string, LoadedResults> =
     cmd.kind === "evidence" ? loadResults(root, cmd.paths) : taskRight<LoadedResults, string>({ results: [], diagnostics: [] });
@@ -47,7 +49,8 @@ const execute = (cmd: CoverageCommand | EvidenceCommand, io: Io): TaskEither<str
     .flatMap((report) =>
       TaskEither.fromPromise(
         async () => {
-          io.stdout(`${formatHuman(report, { color: io.color ?? false, ...(cmd.kind === "coverage" ? { title: COVERAGE_TITLE } : {}) })}\n`);
+          const options = { color: io.color ?? false, verbose: cmd.verbose, startedAt, durationMs: now() - startedAt };
+          io.stdout(`${cmd.kind === "coverage" ? formatCoverage(report, options) : formatHuman(report, options)}\n`);
           return exitCode(cmd, report);
         },
         (e) => `output failed: ${e instanceof Error ? e.message : String(e)}`,

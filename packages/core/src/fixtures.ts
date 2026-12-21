@@ -14,7 +14,7 @@ export const ev = (
   testId: string,
   status: Evidence["status"],
   provider = "vitest",
-): Evidence => ({ claimId, testId, provider, status });
+): Evidence => ({ claimId, testId, provider, status, durationMs: 1 });
 export const res = (testId: string, state: ExecutionResult["state"]): ExecutionResult => ({
   testId,
   framework: "vitest",

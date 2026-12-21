@@ -64,29 +64,42 @@ Check which claims have tests by running `goldn coverage`:
 npx goldn coverage --cwd examples/checkout
 
 goldn coverage (static analysis: no tests were run)
-4 claim(s)
 
-  ◌ declared An approved payment marks the order as paid (an-approved-payment-marks-the-order-as-paid)
-     · tests declared but none executed: src/checkout.test.ts::checkout > pays an approved order
-   └─ (vitest) ◌ checkout > pays an approved order [not run] src/checkout.test.ts
+  ○ src/checkout.claim.ts (4 claims)
+    ○ uncovered A paid order can be refunded (a-paid-order-can-be-refunded)
 
-  ◌ declared A declined payment marks the order as failed (checkout.failed-payment)
-     · tests declared but none executed: src/checkout.test.ts::checkout > pays an approved order
-   └─ (vitest) ◌ checkout > pays an approved order [not run] src/checkout.test.ts
-
-  ◌ declared Order totals are formatted as dollars with two decimals (order-totals-are-formatted-as-dollars-with-two-decimals)
-     · tests declared but none executed: src/checkout.test.ts::checkout > formats totals
-   └─ (vitest) ◌ checkout > formats totals [not run] src/checkout.test.ts
-
-  ○ uncovered A paid order can be refunded (a-paid-order-can-be-refunded)
-     · no test declares this claim
-
-Summary: 0 passed, 0 failed, 0 inconclusive, 3 declared, 1 uncovered
+ Claim Files  1 uncovered (1)
+      Claims  1 uncovered | 3 covered (4)
+    Start at  15:40:10
+    Duration  83ms
 ```
 
 This command doesn't run your tests. It statically analyzes the codebase to find the
 tests (evidence) for each claim, and it fails if any claim is uncovered.
-The output above shows that, of 4 claims in total, one is uncovered.
+
+Like Vitest, the report has one line per file, here the claims file that defines the claims. A file
+that has a problem is followed by the claims that need attention, and nothing else: the output above
+shows that, of 4 claims in total, one is uncovered. Add `--verbose` to list every claim with its tests:
+
+```sh
+npx goldn coverage --cwd examples/checkout --verbose
+
+goldn coverage (static analysis: no tests were run)
+
+  ○ src/checkout.claim.ts (4 claims)
+    ✔ covered An approved payment marks the order as paid (an-approved-payment-marks-the-order-as-paid)
+     └─ (vitest) checkout > pays an approved order src/checkout.test.ts
+    ✔ covered A declined payment marks the order as failed (checkout.failed-payment)
+     └─ (vitest) checkout > pays an approved order src/checkout.test.ts
+    ✔ covered Order totals are formatted as dollars with two decimals (order-totals-are-formatted-as-dollars-with-two-decimals)
+     └─ (vitest) checkout > formats totals src/checkout.test.ts
+    ○ uncovered A paid order can be refunded (a-paid-order-can-be-refunded)
+
+ Claim Files  1 uncovered (1)
+      Claims  1 uncovered | 3 covered (4)
+    Start at  15:40:11
+    Duration  87ms
+```
 
 ### Evidence
 
@@ -99,23 +112,23 @@ the results and then generates the report:
 npx goldn evidence --cwd examples/checkout
 
 goldn evidence
-4 claim(s)
 
-  ✔ passed An approved payment marks the order as paid (an-approved-payment-marks-the-order-as-paid)
-   └─ (vitest) ✔ checkout > pays an approved order [passed] src/checkout.test.ts
+  ○ src/checkout.claim.ts (4 claims) 1ms
+    ◌ inconclusive Order totals are formatted as dollars with two decimals (order-totals-are-formatted-as-dollars-with-two-decimals)
+       · skipped tests: src/checkout.test.ts::checkout > formats totals
+     └─ (vitest) ↓ checkout > formats totals [inconclusive] src/checkout.test.ts
+    ○ uncovered A paid order can be refunded (a-paid-order-can-be-refunded)
+       · no test declares this claim
 
-  ✔ passed A declined payment marks the order as failed (checkout.failed-payment)
-   └─ (vitest) ✔ checkout > pays an approved order [passed] src/checkout.test.ts
-
-  ◌ inconclusive Order totals are formatted as dollars with two decimals (order-totals-are-formatted-as-dollars-with-two-decimals)
-     · skipped tests: src/checkout.test.ts::checkout > formats totals
-   └─ (vitest) ↓ checkout > formats totals [inconclusive] src/checkout.test.ts
-
-  ○ uncovered A paid order can be refunded (a-paid-order-can-be-refunded)
-     · no test declares this claim
-
-Summary: 2 passed, 0 failed, 1 inconclusive, 0 declared, 1 uncovered
+ Claim Files  1 uncovered (1)
+      Claims  1 uncovered | 1 inconclusive | 2 passed (4)
+    Start at  15:42:08
+    Duration  81ms
 ```
+
+The icon of a file is the worst status among its claims, and its time is how long the tests behind its
+claims took (a test that backs several claims of the file counts once). The two passed claims are left
+out, as in `goldn coverage`; `--verbose` lists them with their tests.
 
 Unlike `goldn coverage`, `goldn evidence` uses the execution results of your test runs to assess
 each claim as `passed`, `failed` or `inconclusive`. Without results, claims that have tests stay
@@ -180,14 +193,15 @@ it(
 The binary is `goldn` (`npx goldn <command>`). goldn never runs tests.
 
 ```sh
-goldn coverage [--claim <id>]... [--cwd <dir>]            # static analysis: claims vs `satisfies` declarations
-goldn evidence [paths...] [--claim <id>]... [--cwd <dir>] # analyze results files
-goldn --help                                              # also `goldn <command> --help`
+goldn coverage [--claim <id>]... [--verbose] [--cwd <dir>]            # static analysis: claims vs `satisfies` declarations
+goldn evidence [paths...] [--claim <id>]... [--verbose] [--cwd <dir>] # analyze results files
+goldn --help                                                          # also `goldn <command> --help`
 ```
 
-- `goldn coverage` discovers claims and declarations; no results are read. Each claim is `uncovered` or `declared`, and its tests show the state `not run`. Exit `1` if any claim is `uncovered` or an error diagnostic was raised, else `0`.
+- `goldn coverage` discovers claims and declarations; no results are read. Each claim is `covered` (a test declares it) or `uncovered`, and the report lists its tests without any run state, since nothing ran. Exit `1` if any claim is `uncovered` or an error diagnostic was raised, else `0`.
 - `goldn evidence` reads results files, merges them and reports. `paths` are files or directories (directories are scanned recursively for `*.json`); default is `goldn-results` under the root. Exit `1` if any claim is `failed` or `uncovered` or an error diagnostic was raised, else `0`. Finding no results files at all raises the error diagnostic `invalid-results`. The report is still printed: claims that have tests stay `declared` and claims without tests stay `uncovered`.
 - `--claim <id>` (repeatable) restricts the report to those claims; `--cwd <dir>` is the project root (default: process cwd); all paths are relative to it.
+- Both reports group claims by the claims file that defines them: one line per file (`✔ src/checkout.claim.ts (3 claims) 4ms`), then only the claims that need attention (`uncovered` for `coverage`; anything but `passed` for `evidence`). `--verbose` lists every claim with its tests. A summary like Vitest's closes the report: `Claim Files`, `Claims`, `Start at` and `Duration` (how long goldn took, not your tests). `evidence` shows how long each file's tests took; `coverage` runs nothing, so it has no per-file times.
 - Usage errors exit `2`.
 
 Claims are found in `**/*.claim.{ts,mts,js,mjs}`; tests in `**/*.{test,spec}.*`.
@@ -328,7 +342,7 @@ result.match(
 );
 ```
 
-`formatHuman(report)`, `parseArgs(argv)` and `main(argv)` back the `goldn` binary.
+`formatHuman(report)` (the `evidence` output), `formatCoverage(report)` (the `coverage` output), `parseArgs(argv)` and `main(argv)` back the `goldn` binary.
 
 ## Skill
 

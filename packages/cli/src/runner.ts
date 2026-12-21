@@ -55,6 +55,7 @@ export const analyze = (input: AnalyzeInput): TaskEither<string, Report> =>
           claims,
           declarations: resolved.declarations,
           results: input.results,
+          claimFiles: found.claimFiles,
           diagnostics: [
             ...found.diagnostics,
             ...registryDiagnostics,

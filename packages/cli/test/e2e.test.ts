@@ -86,7 +86,7 @@ const cli = async (argv: readonly string[]) => {
 
 const statusesOf = (out: string): readonly string[] =>
   out.split("\n").flatMap((l) => {
-    const m = /^ {2}\S+ (passed|failed|inconclusive|declared|uncovered) .*\(([^()]+)\)$/.exec(l);
+    const m = /^ {4}\S+ (passed|failed|inconclusive|declared|covered|uncovered) .*\(([^()]+)\)$/.exec(l);
     return m === null ? [] : [`${m[2]}=${m[1]}`];
   });
 
@@ -99,7 +99,7 @@ describe("e2e: project test processes write results, goldn analyzes them", () =>
   it("failing fixture: the failing test fails its claim", async () => {
     const root = fixtureRoot("failing");
     const resultsDir = runProjectTests(root);
-    const r = await cli(["evidence", resultsDir, "--cwd", root]);
+    const r = await cli(["evidence", resultsDir, "--cwd", root, "--verbose"]);
     expect(statusesOf(r.out)).toEqual(["fixture.broken-feature=failed"]);
     expect(r.code).toBe(1);
   }, 60_000);
@@ -107,7 +107,7 @@ describe("e2e: project test processes write results, goldn analyzes them", () =>
   it("checkout example (two processes, two results files) covers passed, inconclusive, uncovered", async () => {
     const root = exampleRoot();
     const resultsDir = runProjectTests(root);
-    const r = await cli(["evidence", resultsDir, "--cwd", root]);
+    const r = await cli(["evidence", resultsDir, "--cwd", root, "--verbose"]);
     expect(statusesOf(r.out).toSorted()).toEqual(
       [
         `${successId}=passed`,
@@ -122,23 +122,44 @@ describe("e2e: project test processes write results, goldn analyzes them", () =>
   it("--claim reports only that claim", async () => {
     const root = exampleRoot();
     const resultsDir = runProjectTests(root);
-    const r = await cli(["evidence", resultsDir, "--cwd", root, "--claim", failedId]);
+    const r = await cli(["evidence", resultsDir, "--cwd", root, "--claim", failedId, "--verbose"]);
     expect(statusesOf(r.out)).toEqual([`${failedId}=passed`]);
     expect(r.code).toBe(0);
+  }, 60_000);
+
+  it("by default prints one line per claims file with its test time, and expands only the claims that need attention", async () => {
+    const root = exampleRoot();
+    const resultsDir = runProjectTests(root);
+    const r = await cli(["evidence", resultsDir, "--cwd", root]);
+    expect(r.out).toMatch(/^ {2}○ src\/checkout\.claim\.ts \(4 claims\) \d+ms$/m);
+    expect(statusesOf(r.out).toSorted()).toEqual([`${formatId}=inconclusive`, `${refundId}=uncovered`].toSorted());
+    expect(r.out).toMatch(/^ Claim Files {2}1 uncovered \(1\)$/m);
+    expect(r.out).toMatch(/^ {6}Claims {2}1 uncovered \| 1 inconclusive \| 2 passed \(4\)$/m);
+    expect(r.out).toMatch(/^ {4}Start at {2}\d\d:\d\d:\d\d$/m);
+    expect(r.out).toMatch(/^ {4}Duration {2}\d+(ms|\.\d\ds)$/m);
+  }, 60_000);
+
+  it("groups claims under the claims file that defines them", async () => {
+    const root = fixtureRoot("same-name");
+    const resultsDir = runProjectTests(root);
+    const r = await cli(["evidence", resultsDir, "--cwd", root]);
+    expect(r.out).toMatch(/^ {2}✘ a\/a\.claim\.ts \(1 claim\) \d+ms$/m);
+    expect(r.out).toMatch(/^ {2}✔ b\/b\.claim\.ts \(1 claim\) \d+ms$/m);
+    expect(statusesOf(r.out)).toEqual(["samename.a=failed"]);
   }, 60_000);
 
   it("same-named handles in different modules are attributed to their own tests (a.test.ts and b.test.ts in separate processes)", async () => {
     const root = fixtureRoot("same-name");
     const resultsDir = runProjectTests(root);
     expect(readdirSync(resultsDir)).toHaveLength(2);
-    const r = await cli(["evidence", resultsDir, "--cwd", root]);
+    const r = await cli(["evidence", resultsDir, "--cwd", root, "--verbose"]);
     expect(statusesOf(r.out).toSorted()).toEqual(["samename.a=failed", "samename.b=passed"]);
   }, 60_000);
 
   it("a shadowed identifier is unresolvable and never covers the claim", async () => {
     const root = fixtureRoot("shadowed");
     const resultsDir = runProjectTests(root);
-    const r = await cli(["evidence", resultsDir, "--cwd", root]);
+    const r = await cli(["evidence", resultsDir, "--cwd", root, "--verbose"]);
     expect(r.out).toContain("unresolvable-declaration");
     expect(statusesOf(r.out)).toEqual(["shadowed.feature=uncovered"]);
     expect(r.code).toBe(1);
@@ -147,7 +168,7 @@ describe("e2e: project test processes write results, goldn analyzes them", () =>
   it("a test titled with its claim's description is matched to the title the reporter records", async () => {
     const root = fixtureRoot("described");
     const resultsDir = runProjectTests(root);
-    const r = await cli(["evidence", resultsDir, "--cwd", root]);
+    const r = await cli(["evidence", resultsDir, "--cwd", root, "--verbose"]);
     expect(r.out).not.toContain("unresolvable-declaration");
     expect(statusesOf(r.out)).toEqual(["fixture.titled=passed"]);
     expect(r.code).toBe(0);
@@ -155,7 +176,7 @@ describe("e2e: project test processes write results, goldn analyzes them", () =>
 
   it("two claims with the same description cannot title two tests: the collision is reported and neither test counts", async () => {
     const root = fixtureRoot("same-description");
-    const r = await cli(["coverage", "--cwd", root]);
+    const r = await cli(["coverage", "--cwd", root, "--verbose"]);
     expect(r.out).toContain("duplicate-test-title");
     expect(statusesOf(r.out).toSorted()).toEqual(["samedesc.first=uncovered", "samedesc.second=uncovered"]);
     expect(r.code).toBe(1);
@@ -164,13 +185,14 @@ describe("e2e: project test processes write results, goldn analyzes them", () =>
   it("coverage: static statuses, no tests run, no results directory created", async () => {
     const root = exampleRoot();
     const existedBefore = existsSync(join(root, "goldn-results"));
-    const r = await cli(["coverage", "--cwd", root]);
+    const r = await cli(["coverage", "--cwd", root, "--verbose"]);
+    expect(r.out).toMatch(/^ {2}○ src\/checkout\.claim\.ts \(4 claims\)$/m);
     expect(r.out).toContain("static analysis: no tests were run");
     expect(statusesOf(r.out).toSorted()).toEqual(
       [
-        `${successId}=declared`,
-        `${failedId}=declared`,
-        `${formatId}=declared`,
+        `${successId}=covered`,
+        `${failedId}=covered`,
+        `${formatId}=covered`,
         `${refundId}=uncovered`,
       ].toSorted(),
     );
@@ -178,13 +200,22 @@ describe("e2e: project test processes write results, goldn analyzes them", () =>
     expect(existsSync(join(root, "goldn-results"))).toBe(existedBefore);
   }, 60_000);
 
-  it("coverage on the failing fixture: declared, exit 0", async () => {
+  it("coverage on the failing fixture: covered, exit 0", async () => {
     const root = fixtureRoot("failing");
     const existedBefore = existsSync(join(root, "goldn-results"));
-    const r = await cli(["coverage", "--cwd", root]);
-    expect(statusesOf(r.out)).toEqual(["fixture.broken-feature=declared"]);
+    const r = await cli(["coverage", "--cwd", root, "--verbose"]);
+    expect(statusesOf(r.out)).toEqual(["fixture.broken-feature=covered"]);
     expect(r.code).toBe(0);
     expect(existsSync(join(root, "goldn-results"))).toBe(existedBefore);
+  }, 60_000);
+
+  it("coverage attributes each claim to the file that declares it, even when one claims file imports another", async () => {
+    const r = await cli(["coverage", "--cwd", fixtureRoot("cross-import")]);
+    expect(r.out).toMatch(/^ {2}○ a\.claim\.ts \(1 claim\)$/m);
+    expect(r.out).toMatch(/^ {2}○ b\.claim\.ts \(1 claim\)$/m);
+    expect(r.out).toMatch(/^ Claim Files {2}2 uncovered \(2\)$/m);
+    expect(r.out).toMatch(/^ {6}Claims {2}2 uncovered \(2\)$/m);
+    expect(statusesOf(r.out).toSorted()).toEqual(["cross.a=uncovered", "cross.b=uncovered"]);
   }, 60_000);
 });
 

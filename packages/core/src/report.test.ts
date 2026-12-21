@@ -22,6 +22,21 @@ describe("buildReport", () => {
     expect(r.schemaVersion).toBe(1);
     expect(r.diagnostics).toBe(diagnostics);
   });
+  it("attaches the claims file of each claim it knows, and leaves the others without one", () => {
+    const withFiles = buildReport({
+      claims,
+      declarations,
+      results,
+      diagnostics,
+      claimFiles: new Map([
+        ["a", "src/x.claim.ts"],
+        ["c", "src/y.claim.ts"],
+      ]),
+    });
+    expect(withFiles.claims.map((c) => c.file)).toEqual(["src/x.claim.ts", undefined, "src/y.claim.ts", undefined]);
+    expect("file" in (withFiles.claims[1] ?? {})).toBe(false);
+    expect(r.claims.every((c) => !("file" in c))).toBe(true);
+  });
   it("empty input", () => {
     const e = buildReport({ claims: [], declarations: [], results: [], diagnostics: [] });
     expect(Object.keys(e.summary).sort()).toEqual(["declared", "failed", "inconclusive", "passed", "uncovered"]);

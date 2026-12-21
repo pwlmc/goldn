@@ -1,8 +1,14 @@
 import { isClaimId } from "./validate.ts";
 import { describe, expect, it } from "vitest";
-import { claim, deriveClaimId, registeredClaims } from "./claims.ts";
+import { claim, claimSites, deriveClaimId, registeredClaims } from "./claims.ts";
 
 describe("claim", () => {
+  it("records the file that called claim(), innermost first, outside the claim itself", () => {
+    const c = claim("sited", { id: "reg.sited" });
+    expect(claimSites(c)[0]).toMatch(/claims\.test\.ts$/);
+    expect(c).toEqual({ id: "reg.sited", description: "sited" });
+    expect(claimSites({ id: "foreign", description: "d" })).toEqual([]);
+  });
   it("returns the same object that is registered", () => {
     const c = claim("d", { id: "reg.same" });
     expect(c).toEqual({ id: "reg.same", description: "d" });

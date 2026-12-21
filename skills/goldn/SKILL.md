@@ -19,7 +19,7 @@ A test declaring a claim is NOT proof the claim holds. A `passed` claim means it
 - `goldn`: `claim`.
 - `@goldn/vitest`: `satisfies`.
 - `@goldn/vitest/reporter`: Vitest reporter writing results files (`goldn-results/vitest-<pid>.json` by default; option `outputFile`).
-- `goldn` CLI (never runs tests): `goldn coverage` (static: claims vs declarations) and `goldn evidence [paths...]` (analyze results files, default `goldn-results`); both take `[--claim <id>]... [--cwd <dir>]`.
+- `goldn` CLI (never runs tests): `goldn coverage` (static: claims vs declarations) and `goldn evidence [paths...]` (analyze results files, default `goldn-results`); both take `[--claim <id>]... [--verbose] [--cwd <dir>]`. Both group claims by the claims file that defines them (one line per file, like Vitest) and expand only the claims that need attention; `--verbose` expands every claim with its tests.
 
 Workflow: configure the reporter (`reporters: ['default', '@goldn/vitest/reporter']`), run the project's tests, then `goldn evidence`. Use `goldn coverage` for a static-only audit.
 
@@ -98,7 +98,7 @@ Rules:
 
 ## Audit check
 
-Run the project's tests, then `goldn evidence`, before finishing and report the statuses. Without a test run, `goldn coverage` gives the static view (`uncovered` / `declared` only).
+Run the project's tests, then `goldn evidence`, before finishing and report the statuses. Without a test run, `goldn coverage` gives the static view (`covered` / `uncovered` only).
 
 Statuses: `uncovered` (no test), `declared` (tests exist, no execution result reported), `passed` (all declared tests reported and passed: evidence, not proof), `failed` (matched evidence failed), `inconclusive` (a result exists but is unusable: skipped, or runtime claim ids disagree with the declaration, even if the runner reported failure).
 

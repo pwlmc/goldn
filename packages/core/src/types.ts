@@ -74,6 +74,8 @@ export type Evidence = {
   readonly status: "passed" | "failed" | "inconclusive";
   /** Why the status is not a plain run outcome (e.g. runtime claim ids disagree with the static declaration). */
   readonly note?: string;
+  /** How long the test took in its own run. */
+  readonly durationMs: number;
 };
 
 /**
@@ -93,6 +95,8 @@ export type ClaimStatus =
 
 export type ClaimReport = {
   readonly claim: Claim;
+  /** Posix path, relative to the project root, of the claims file that defines the claim. Absent when unknown. */
+  readonly file?: string;
   readonly status: ClaimStatus;
   readonly declarations: readonly Declaration[];
   readonly evidence: readonly Evidence[];

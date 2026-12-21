@@ -39,4 +39,8 @@ describe("collectEvidence", () => {
       ["B", "inconclusive"],
     ]);
   });
+  it("carries the duration the test took in its own run", () => {
+    const e = collectEvidence([decl("c", "t")], [{ ...res("t", "passed"), durationMs: 42 }]);
+    expect(e[0]?.durationMs).toBe(42);
+  });
 });

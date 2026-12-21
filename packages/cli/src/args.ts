@@ -5,6 +5,7 @@ import type { Argv } from "yargs";
 export type CoverageCommand = {
   readonly kind: "coverage";
   readonly claims: readonly string[];
+  readonly verbose: boolean;
   readonly cwd?: string;
 };
 
@@ -12,6 +13,7 @@ export type EvidenceCommand = {
   readonly kind: "evidence";
   readonly paths: readonly string[];
   readonly claims: readonly string[];
+  readonly verbose: boolean;
   readonly cwd?: string;
 };
 
@@ -27,6 +29,10 @@ const sharedOptions = <T>(y: Argv<T>) =>
       nargs: 1, // one value per occurrence, so `--claim a dir` does not swallow positionals
       requiresArg: true,
       describe: "Restrict the report to this claim id (repeatable)",
+    })
+    .option("verbose", {
+      type: "boolean",
+      describe: "List every claim with its tests (default: only claims that need attention)",
     })
     .option("cwd", {
       type: "string",
@@ -81,9 +87,15 @@ const toCommand = (parsed: Readonly<Record<string, unknown>>): Command => {
   return parsed.help === true || name === undefined
     ? { kind: "help", ...(name === "coverage" || name === "evidence" ? { command: name } : {}) }
     : name === "coverage"
-      ? { kind: "coverage", claims: strings(parsed.claim), ...cwdOf(parsed.cwd) }
+      ? { kind: "coverage", claims: strings(parsed.claim), verbose: parsed.verbose === true, ...cwdOf(parsed.cwd) }
       : // `strictCommands` rejects every other name before we get here.
-        { kind: "evidence", paths: strings(parsed.paths), claims: strings(parsed.claim), ...cwdOf(parsed.cwd) };
+        {
+          kind: "evidence",
+          paths: strings(parsed.paths),
+          claims: strings(parsed.claim),
+          verbose: parsed.verbose === true,
+          ...cwdOf(parsed.cwd),
+        };
 };
 
 export const parseArgs = (argv: readonly string[]): Either<string, Command> =>
