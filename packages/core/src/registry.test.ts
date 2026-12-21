@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Claim } from "@goldn/spec";
+import type { Claim } from "./spec/index.ts";
 import { buildRegistry } from "./registry.ts";
 
 const a: readonly Claim[] = [

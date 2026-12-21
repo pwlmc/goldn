@@ -1,4 +1,4 @@
-import type { Claim } from "@goldn/spec";
+import type { Claim } from "./spec/index.ts";
 import type { Declaration, Evidence, ExecutionResult } from "./types.ts";
 
 export const claim = (id: string): Claim => ({ id, description: id });

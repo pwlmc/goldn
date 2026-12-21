@@ -5,3 +5,4 @@ export { collectEvidence } from "./evidence.ts";
 export { evaluateClaim } from "./status.ts";
 export { buildReport } from "./report.ts";
 export { serializeResults, parseResults, mergeResults } from "./results.ts";
+export * from "./spec/index.ts";

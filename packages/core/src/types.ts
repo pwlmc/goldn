@@ -3,7 +3,7 @@
  * CONTRACT: shared by every package. Framework-neutral: no vitest/playwright here.
  */
 import type { TaskEither } from "ok-fp";
-import type { Claim, ClaimId } from "@goldn/spec";
+import type { Claim, ClaimId } from "./spec/index.ts";
 
 /** Claims indexed by id. Built by `buildRegistry`; ids are unique. */
 export type Registry = {

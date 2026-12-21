@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildRegistry } from "./registry.ts";
 import { resolveDeclarations, selectClaims, testsFor } from "./graph.ts";
 import { claim, decl } from "./fixtures.ts";
-import type { Claim } from "@goldn/spec";
+import type { Claim } from "./spec/index.ts";
 
 const set: readonly Claim[] = [
   { id: "a.u", description: "d" },

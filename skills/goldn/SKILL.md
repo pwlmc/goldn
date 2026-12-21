@@ -16,7 +16,7 @@ A test declaring a claim is NOT proof the claim holds. A `passed` claim means it
 
 ## Packages
 
-- `@goldn/spec`: `claim`.
+- `goldn`: `claim`.
 - `@goldn/vitest`: `satisfies`.
 - `@goldn/vitest/reporter`: Vitest reporter writing results files (`goldn-results/vitest-<pid>.json` by default; option `outputFile`).
 - `goldn` CLI (never runs tests): `goldn coverage` (static: claims vs declarations) and `goldn evidence [paths...]` (analyze results files, default `goldn-results`); both take `[--claim <id>]... [--cwd <dir>]`.
@@ -30,7 +30,7 @@ For `magic.ts` with `magic.test.ts` (or `.spec.ts`), the claims live in `magic.c
 ## Claims file format
 
 ```ts
-import { claim } from "@goldn/spec";
+import { claim } from "goldn";
 
 export const belowMin = claim("clamp returns `min` when the value is below `min`.", {
   id: "magic.clamp.below-min", // optional; derived from the description when omitted

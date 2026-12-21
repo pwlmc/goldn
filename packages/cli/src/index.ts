@@ -1,9 +1,3 @@
-export { analyze } from "./runner.ts";
-export type { AnalyzeInput } from "./runner.ts";
-export { loadResults } from "./results-files.ts";
-export type { LoadedResults } from "./results-files.ts";
-export { formatHuman } from "./format.ts";
-export { parseArgs } from "./args.ts";
-export { main } from "./main.ts";
-export type { Io } from "./main.ts";
-export type { CoverageCommand, Command, EvidenceCommand } from "./args.ts";
+// Claim-authoring API only. Keep this entry light: every `*.claim.ts` file imports it, so it
+// must not pull in the CLI, the vitest adapter or the TypeScript compiler.
+export * from "@goldn/core/spec";

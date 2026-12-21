@@ -1,5 +1,5 @@
 /**
- * @goldn/spec — framework-neutral, serializable specification types.
+ * goldn spec — framework-neutral, serializable specification types.
  * CONTRACT: shared by every package. Do not change shapes without updating all consumers.
  */
 

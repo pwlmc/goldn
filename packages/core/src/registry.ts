@@ -1,5 +1,5 @@
-import { validateClaim } from "@goldn/spec";
-import type { Claim } from "@goldn/spec";
+import { validateClaim } from "./spec/index.ts";
+import type { Claim } from "./spec/index.ts";
 import type { Diagnostic, Registry } from "./types.ts";
 
 type State = { readonly claims: readonly Claim[]; readonly diagnostics: readonly Diagnostic[] };

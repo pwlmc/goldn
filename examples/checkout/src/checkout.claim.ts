@@ -1,4 +1,4 @@
-import { claim } from "@goldn/spec";
+import { claim } from "goldn";
 
 export const successfulPayment = claim("An approved payment marks the order as paid");
 

@@ -1,5 +1,5 @@
 import { Either, left, right } from "ok-fp";
-import { isClaimId, type Claim } from "@goldn/spec";
+import { isClaimId, type Claim } from "@goldn/core";
 
 type TaskLike = { readonly meta?: Record<string, unknown> };
 type CtxLike = { readonly task?: TaskLike };

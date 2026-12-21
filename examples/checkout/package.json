@@ -1,1 +1,9 @@
-{"name":"@goldn-example/checkout","private":true,"type":"module"}
+{
+  "name": "@goldn-example/checkout",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "goldn": "*",
+    "@goldn/vitest": "*"
+  }
+}

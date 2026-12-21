@@ -1,5 +1,5 @@
-import { registeredClaims } from "@goldn/spec";
-import type { Claim } from "@goldn/spec";
+import { registeredClaims } from "@goldn/core";
+import type { Claim } from "@goldn/core";
 import { pathToFileURL } from "node:url";
 
 type Failure = { readonly file: string; readonly message: string };

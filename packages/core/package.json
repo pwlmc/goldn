@@ -1,15 +1,40 @@
 {
   "name": "@goldn/core",
-  "version": "0.0.0",
+  "version": "0.1.0",
+  "description": "goldn claims, claim-to-test graph, evidence and status evaluation (framework-neutral).",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": "^22.18.0 || ^24.0.0 || >=26.0.0"
   },
+  "files": [
+    "dist"
+  ],
   "exports": {
-    ".": "./src/index.ts"
+    ".": {
+      "goldn-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./spec": {
+      "goldn-source": "./src/spec/index.ts",
+      "types": "./dist/spec.d.ts",
+      "default": "./dist/spec.js"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "prepack": "node -e \"require('node:fs').copyFileSync('../../LICENSE', 'LICENSE')\""
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pwlmc/goldn.git",
+    "directory": "packages/core"
   },
   "dependencies": {
-    "ok-fp": "^0.9.0",
-    "@goldn/spec": "*"
+    "ok-fp": "^0.9.0"
   }
 }

@@ -3,7 +3,7 @@ import { readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Either, TaskEither, left, right, taskRight } from "ok-fp";
-import type { Claim, ClaimId } from "@goldn/spec";
+import type { Claim, ClaimId } from "@goldn/core";
 import type { Diagnostic } from "@goldn/core";
 
 export type ClaimDiscovery = {
@@ -20,7 +20,10 @@ type WorkerOutput = {
 
 const EXCLUDED: ReadonlySet<string> = new Set(["node_modules", "dist", ".git"]);
 const CLAIMS_FILE = /\.claim\.(ts|mts|js|mjs)$/;
-const WORKER = fileURLToPath(new URL("./claims-worker.ts", import.meta.url));
+// Running from source (`.ts`) or from the bundled `dist/` (`.js`): the worker sits next to this module either way.
+const WORKER = fileURLToPath(
+  new URL(import.meta.url.endsWith(".ts") ? "./claims-worker.ts" : "./claims-worker.js", import.meta.url),
+);
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 

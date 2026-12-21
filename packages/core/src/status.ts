@@ -1,4 +1,4 @@
-import type { Claim } from "@goldn/spec";
+import type { Claim } from "./spec/index.ts";
 import type { ClaimReport, Declaration, Evidence } from "./types.ts";
 
 const distinct = <T>(xs: readonly T[]): readonly T[] => [...new Set(xs)];

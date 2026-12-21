@@ -3,7 +3,7 @@ import { join, posix, relative, sep } from "node:path";
 import ts from "typescript";
 import { TaskEither } from "ok-fp";
 import type { Declaration, Diagnostic, AdapterDiscovery } from "@goldn/core";
-import type { ClaimId } from "@goldn/spec";
+import type { ClaimId } from "@goldn/core";
 
 type Handles = ReadonlyMap<string, ClaimId>;
 

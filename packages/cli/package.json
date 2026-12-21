@@ -1,20 +1,42 @@
 {
-  "name": "@goldn/cli",
-  "version": "0.0.0",
+  "name": "goldn",
+  "version": "0.1.0",
+  "description": "Specification system and evidence collector: declare claims, link tests to them, report evidence.",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": "^22.18.0 || ^24.0.0 || >=26.0.0"
   },
+  "files": [
+    "dist"
+  ],
   "exports": {
-    ".": "./src/index.ts"
+    ".": {
+      "goldn-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./api": {
+      "goldn-source": "./src/api.ts",
+      "types": "./dist/api.d.ts",
+      "default": "./dist/api.js"
+    }
+  },
+  "bin": {
+    "goldn": "./dist/bin.js"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "prepack": "node -e \"require('node:fs').copyFileSync('../../LICENSE', 'LICENSE')\" && node -e \"require('node:fs').copyFileSync('../../README.md', 'README.md')\""
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pwlmc/goldn.git",
+    "directory": "packages/cli"
   },
   "dependencies": {
     "ok-fp": "^0.9.0",
-    "@goldn/spec": "*",
-    "@goldn/core": "*",
-    "@goldn/vitest": "*"
-  },
-  "bin": {
-    "goldn": "./src/bin.ts"
+    "@goldn/core": "^0.1.0",
+    "@goldn/vitest": "^0.1.0"
   }
 }

@@ -1,3 +1,3 @@
-import { claim } from "@goldn/spec";
+import { claim } from "goldn";
 
 export const feature = claim("Feature a works", { id: "samename.a" });

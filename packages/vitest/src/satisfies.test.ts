@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { satisfies } from "./satisfies.ts";
-import type { Claim } from "@goldn/spec";
+import type { Claim } from "@goldn/core";
 
 const mk = (id: string): Claim => ({ id, description: "d" }) as unknown as Claim;
 const ab = mk("a.b");

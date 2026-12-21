@@ -1,4 +1,4 @@
-import type { Claim } from "@goldn/spec";
+import type { Claim } from "./spec/index.ts";
 import { collectEvidence } from "./evidence.ts";
 import { evaluateClaim } from "./status.ts";
 import type { ClaimStatus, Declaration, Diagnostic, ExecutionResult, Report } from "./types.ts";

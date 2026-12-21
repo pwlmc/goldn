@@ -36,6 +36,14 @@ Package:
 
 ```sh
 npm install goldn
+npm install @goldn/vitest   # the Vitest adapter (works with vitest >= 3)
+```
+
+To work on goldn itself, or to run the example project, build the packages once after `npm ci`:
+
+```sh
+npm ci
+npm run build
 ```
 
 Skill (for agents), via the [skills](https://github.com/vercel-labs/skills) CLI:
@@ -53,7 +61,7 @@ Please check the example project in [`examples/checkout`](examples/checkout).
 Check which claims have tests by running `goldn coverage`:
 
 ```sh
-node packages/cli/src/bin.ts coverage --cwd examples/checkout
+npx goldn coverage --cwd examples/checkout
 
 goldn coverage (static analysis: no tests were run)
 4 claim(s)
@@ -87,9 +95,8 @@ your tests first and then run `goldn evidence`. The example below runs `vitest` 
 the results and then generates the report:
 
 ```sh
-npm ci
 (cd examples/checkout && npx vitest run)   # the goldn reporter writes goldn-results/vitest-<pid>.json
-node packages/cli/src/bin.ts evidence --cwd examples/checkout
+npx goldn evidence --cwd examples/checkout
 
 goldn evidence
 4 claim(s)
@@ -120,7 +127,7 @@ claim status means.
 Claims from `examples/checkout/src/checkout.claim.ts`:
 
 ```ts
-import { claim } from "@goldn/spec";
+import { claim } from "goldn";
 
 export const successfulPayment = claim(
   "An approved payment marks the order as paid",
@@ -159,7 +166,7 @@ it(
 
 ## CLI
 
-The binary is `goldn` (`packages/cli/src/bin.ts`). From this repo, run it as `node packages/cli/src/bin.ts`. goldn never runs tests.
+The binary is `goldn` (`npx goldn <command>`). goldn never runs tests.
 
 ```sh
 goldn coverage [--claim <id>]... [--cwd <dir>]            # static analysis: claims vs `satisfies` declarations
@@ -237,14 +244,16 @@ report:
       with:
         pattern: goldn-results-*
         path: goldn-results # one subdirectory per artifact
-    - run: node packages/cli/src/bin.ts evidence goldn-results
+    - run: npx goldn evidence goldn-results
 ```
 
 `goldn evidence` scans directories recursively, so per-shard subdirectories work as they are. Results of one test found in several files (retries, duplicates across shards) are merged: any failure wins, otherwise any pass, otherwise the skip.
 
 ## API
 
-### `@goldn/spec`
+### `goldn`
+
+The claim-authoring API. It is the package's root export, kept light so that every `*.claim.ts` file can import it cheaply; it is also exported by `@goldn/core`.
 
 | Export                                      | Description                                                                                                                                                 |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -270,6 +279,8 @@ Declarations are found statically. Claims must be passed as handles that are nam
 
 ### `@goldn/core`
 
+The framework-neutral engine. It also exports everything listed under `goldn` above.
+
 | Export                                                                                                 | Description                                                                                                               |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
 | `buildRegistry(sets)`                                                                                  | Registry of claims; reports invalid and duplicate claims as diagnostics.                                                  |
@@ -281,13 +292,15 @@ Declarations are found statically. Claims must be passed as handles that are nam
 
 Types: `Registry`, `Declaration`, `ExecutionResult`, `ResultsFile`, `Evidence`, `ClaimStatus`, `ClaimReport`, `Report`, `Selection`, `Diagnostic`, and `Adapter` — the interface a framework integration implements (`name` + `discover`).
 
-### `@goldn/cli`
+### `goldn/api`
+
+The programmatic API behind the `goldn` binary.
 
 `analyze({ root, selection, adapters, results })` runs the analysis pipeline over already-collected `ExecutionResult`s (an empty array gives the static view). It returns a lazy task: nothing executes until you call `.run()`, which resolves to a result that is either an error message or a `Report`.
 
 ```ts
 import { vitestAdapter } from "@goldn/vitest";
-import { analyze, formatHuman } from "@goldn/cli";
+import { analyze, formatHuman } from "goldn/api";
 
 const result = await analyze({
   root: "examples/checkout",

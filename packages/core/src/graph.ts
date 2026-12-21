@@ -1,6 +1,6 @@
 import { left, right } from "ok-fp";
 import type { Either } from "ok-fp";
-import type { Claim } from "@goldn/spec";
+import type { Claim } from "./spec/index.ts";
 import type { Declaration, Diagnostic, Registry, Selection } from "./types.ts";
 
 type State = {

@@ -13,7 +13,7 @@ import type {
   Report,
   Selection,
 } from "@goldn/core";
-import type { ClaimId } from "@goldn/spec";
+import type { ClaimId } from "@goldn/core";
 import { discoverClaims } from "./discover-claims.ts";
 
 export type AnalyzeInput = {

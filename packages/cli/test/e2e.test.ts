@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { deriveClaimId } from "@goldn/spec";
+import { deriveClaimId } from "@goldn/core";
 import { vitestAdapter } from "@goldn/vitest";
 import { main } from "../src/main.ts";
 import { exampleRoot, fixtureRoot } from "./helpers.ts";
@@ -17,6 +17,14 @@ const testFilesIn = (dir: string): readonly string[] =>
   readdirSync(dir, { recursive: true, encoding: "utf8" })
     .filter((f) => f.endsWith(".test.ts") && !f.split("/").includes("node_modules"))
     .sort();
+
+/**
+ * Workspace packages are published as `dist/`; here they run from source through the `goldn-source` export
+ * condition: in vite (resolve/ssr conditions in the spawned config) and in Node (`NODE_OPTIONS`, set by
+ * vitest.config.ts). Vitest ignores vite's conditions while loading a custom reporter, so these packages are
+ * also externalized: loaded natively by Node, which does honour the condition.
+ */
+const WORKSPACE_SOURCES = String.raw`/packages\/(core|vitest|cli)\/src\//`;
 
 const tempDirs: string[] = [];
 afterEach(() => {
@@ -43,7 +51,18 @@ const runProjectTests = (root: string): string => {
     const outputFile = join(resultsDir, `vitest-${i}.json`);
     writeFileSync(
       config,
-      `export default ${JSON.stringify({ root, test: { reporters: [[reporter, { outputFile }]] } })};\n`,
+      [
+        `export default {`,
+        `  root: ${JSON.stringify(root)},`,
+        `  resolve: { conditions: ["goldn-source"] },`,
+        `  ssr: { resolve: { conditions: ["goldn-source"] } },`,
+        `  test: {`,
+        `    reporters: [[${JSON.stringify(reporter)}, { outputFile: ${JSON.stringify(outputFile)} }]],`,
+        `    server: { deps: { external: [${WORKSPACE_SOURCES}] } },`,
+        `  },`,
+        `};`,
+        ``,
+      ].join("\n"),
     );
     spawnSync(process.execPath, [vitestBin, "run", "--config", config, "--root", root, file], {
       cwd: root,

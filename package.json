@@ -10,11 +10,13 @@
     "examples/*"
   ],
   "scripts": {
+    "build": "npm run build -w @goldn/core && npm run build -w @goldn/vitest && npm run build -w goldn && npm rebuild goldn",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "tsdown": "^0.23.11",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
   },
