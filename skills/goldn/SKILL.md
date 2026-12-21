@@ -30,7 +30,7 @@ For `magic.ts` with `magic.test.ts` (or `.spec.ts`), the claims live in `magic.c
 ## Claims file format
 
 ```ts
-import { claim } from "goldn";
+import { claim } from "@goldn/core";
 
 export const belowMin = claim("clamp returns `min` when the value is below `min`.", {
   id: "magic.clamp.below-min", // optional; derived from the description when omitted

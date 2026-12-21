@@ -3,7 +3,7 @@
 The [Vitest](https://vitest.dev) adapter for [goldn](https://github.com/pwlmc/goldn). Requires `vitest` >= 3.
 
 ```sh
-npm install goldn @goldn/vitest
+npm install @goldn/core @goldn/vitest
 ```
 
 ## Link a test to a claim

@@ -32,11 +32,11 @@ how much evidence supports each claim.
 
 ## Install
 
-Package:
+Packages:
 
 ```sh
-npm install goldn
-npm install @goldn/vitest   # the Vitest adapter (works with vitest >= 3)
+npm install @goldn/cli @goldn/core   # the `goldn` command, and the claim API your *.claim.ts files import
+npm install @goldn/vitest            # the Vitest adapter (works with vitest >= 3)
 ```
 
 To work on goldn itself, or to run the example project, build the packages once after `npm ci`:
@@ -127,7 +127,7 @@ claim status means.
 Claims from `examples/checkout/src/checkout.claim.ts`:
 
 ```ts
-import { claim } from "goldn";
+import { claim } from "@goldn/core";
 
 export const successfulPayment = claim(
   "An approved payment marks the order as paid",
@@ -251,9 +251,9 @@ report:
 
 ## API
 
-### `goldn`
+### `@goldn/core`: claims
 
-The claim-authoring API. It is the package's root export, kept light so that every `*.claim.ts` file can import it cheaply; it is also exported by `@goldn/core`.
+The claim-authoring API. Every `*.claim.ts` file imports it from `@goldn/core`. It is also available without the engine from `@goldn/core/spec`.
 
 | Export                                      | Description                                                                                                                                                 |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -277,9 +277,9 @@ Reporter: `@goldn/vitest/reporter` default export, options `{ outputFile?: strin
 
 Declarations are found statically. Claims must be passed as handles that are named imports from a relative claims module (`import { failedPayment } from "./checkout.claim.ts"`); local, default, namespace, re-exported, package-imported or shadowed references are rejected. Test and `describe` titles must be string literals. Anything else raises an `unresolvable-declaration` diagnostic.
 
-### `@goldn/core`
+### `@goldn/core`: engine
 
-The framework-neutral engine. It also exports everything listed under `goldn` above.
+The framework-neutral engine. It also exports the claim API listed above.
 
 | Export                                                                                                 | Description                                                                                                               |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
@@ -292,7 +292,7 @@ The framework-neutral engine. It also exports everything listed under `goldn` ab
 
 Types: `Registry`, `Declaration`, `ExecutionResult`, `ResultsFile`, `Evidence`, `ClaimStatus`, `ClaimReport`, `Report`, `Selection`, `Diagnostic`, and `Adapter` — the interface a framework integration implements (`name` + `discover`).
 
-### `goldn/api`
+### `@goldn/cli/api`
 
 The programmatic API behind the `goldn` binary.
 
@@ -300,7 +300,7 @@ The programmatic API behind the `goldn` binary.
 
 ```ts
 import { vitestAdapter } from "@goldn/vitest";
-import { analyze, formatHuman } from "goldn/api";
+import { analyze, formatHuman } from "@goldn/cli/api";
 
 const result = await analyze({
   root: "examples/checkout",

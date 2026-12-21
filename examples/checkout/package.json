@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "devDependencies": {
-    "goldn": "*",
+    "@goldn/cli": "*",
+    "@goldn/core": "*",
     "@goldn/vitest": "*"
   }
 }

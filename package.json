@@ -10,7 +10,7 @@
     "examples/*"
   ],
   "scripts": {
-    "build": "npm run build -w @goldn/core && npm run build -w @goldn/vitest && npm run build -w goldn && npm rebuild goldn",
+    "build": "npm run build -w @goldn/core && npm run build -w @goldn/vitest && npm run build -w @goldn/cli && npm rebuild @goldn/cli",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run"
   },

@@ -2,7 +2,7 @@
 
 The framework-neutral engine of [goldn](https://github.com/pwlmc/goldn): claims, the claim-to-test graph, evidence, and claim status evaluation. It does not run tests.
 
-Most projects want the [`goldn`](https://www.npmjs.com/package/goldn) package instead. Install `@goldn/core` to write your own framework adapter or tooling.
+Most projects want the [`@goldn/cli`](https://www.npmjs.com/package/@goldn/cli) package instead. Install `@goldn/core` to write your own framework adapter or tooling.
 
 ```sh
 npm install @goldn/core
