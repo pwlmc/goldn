@@ -14,7 +14,6 @@ Oracle-Driven Development for the AI era.
   <a href="#installation">Installation</a> |
   <a href="#guide">Guide</a> |
   <a href="#adapters">Adapters</a> |
-  <a href="#skill">Skill</a> |
   <a href="#license">License</a>
 </p>
 
@@ -40,23 +39,29 @@ how much evidence supports each claim.
 
 ## Installation
 
-Install the `goldn` command and the claim API:
-
-```sh
-npm install @goldn/cli @goldn/core   # the command and the claim API
-```
-
-Install an adapter for your test framework:
-
-```sh
-npm install @goldn/vitest # the Vitest adapter
-```
-
-Install the skill for your agents with the [skills](https://github.com/vercel-labs/skills) CLI:
+Install the goldn skill for your agents with the [skills](https://github.com/vercel-labs/skills) CLI:
 
 ```sh
 npx skills add pwlmc/goldn
 ```
+
+Ask your agent to configure the project for goldn:
+
+> Use goldn to configure this project.
+
+The agent installs the packages and adds the goldn reporter to your test runner. To do this yourself, install the packages and add the reporter (for Vitest, see [Write results files](packages/vitest/README.md#write-results-files)):
+
+```sh
+npm install @goldn/cli @goldn/core   # the command and the claim API
+npm install @goldn/vitest            # the Vitest adapter
+```
+
+After the agent configures the project, write your first claims. Ask your agent:
+
+- For existing code with tests: "use goldn to write the claims for `src/magic.ts`".
+- For new code: "use goldn: write the claims for X first, then tests, then implementation".
+
+The [Guide](#guide) explains claims, tests and reports in more detail.
 
 ## Guide
 
@@ -86,6 +91,7 @@ The full claims API is in the [`@goldn/core` README](packages/core/README.md#wri
 ### Satisfying claims
 
 In your tests, declare which tests satisfy which claims. How you do this depends on your test framework (see [Adapters](#adapters)).
+
 This example is a Vitest test. It uses `satisfies` from `@goldn/vitest`:
 
 ```ts
@@ -171,13 +177,6 @@ Unlike `goldn coverage`, `goldn evidence` uses the results of your test runs. It
 An adapter connects a test framework to goldn. It finds which tests declare which claims, and a reporter writes the results of each test run to a results file. goldn does not run your tests, so the adapter is all that ties it to a framework.
 
 - [Vitest](packages/vitest/README.md)
-
-## Skill
-
-See [`skills/goldn/SKILL.md`](skills/goldn/SKILL.md). Ask your agent:
-
-- Existing code with tests: "use goldn to write the claims for `src/magic.ts`".
-- New code: "use goldn: write the claims for X first, then tests, then implementation".
 
 ## License
 

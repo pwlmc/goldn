@@ -23,6 +23,15 @@ A test declaring a claim is NOT proof the claim holds. A `passed` claim means it
 
 Workflow: configure the reporter (`reporters: ['default', '@goldn/vitest/reporter']`), run the project's tests, then `goldn evidence`. Use `goldn coverage` for a static-only audit.
 
+## Setup
+
+When the user asks you to configure a project for goldn:
+
+1. Install `@goldn/cli` and `@goldn/core` as dev dependencies, and the adapter for the project's test runner (`@goldn/vitest` for Vitest). Use the project's package manager.
+2. Add the reporter to the test config and keep the reporters that exist: `reporters: ["default", "@goldn/vitest/reporter"]`.
+3. Add `goldn-results/` to `.gitignore`.
+4. Run `goldn coverage` to check that the command works. Do not write claims yet. Ask the user which code to start with.
+
 ## File convention
 
 For `magic.ts` with `magic.test.ts` (or `.spec.ts`), the claims live in `magic.claim.ts`, same directory, same basename.
