@@ -36,22 +36,21 @@ const literal = (e: ts.Expression | undefined): string | undefined =>
 
 type NamedImport = { readonly module: string; readonly name: string };
 
-/** Local name -> {module specifier, imported name} for value named imports from relative modules. */
+/** Local name -> {module specifier, imported name} for value default and named imports from relative modules. */
 const importedNames = (sf: ts.SourceFile): ReadonlyMap<string, NamedImport> =>
   new Map(
     sf.statements.filter(ts.isImportDeclaration).flatMap((d): readonly (readonly [string, NamedImport])[] => {
       const clause = d.importClause;
-      const b = clause?.namedBindings;
-      return clause !== undefined &&
-        !clause.isTypeOnly &&
-        b !== undefined &&
-        ts.isNamedImports(b) &&
-        ts.isStringLiteral(d.moduleSpecifier) &&
-        /^\.\.?\//.test(d.moduleSpecifier.text)
-        ? b.elements
-            .filter((el) => !el.isTypeOnly)
-            .map((el): readonly [string, NamedImport] => [el.name.text, { module: d.moduleSpecifier.getText(sf).slice(1, -1), name: (el.propertyName ?? el.name).text }])
-        : [];
+      const spec = d.moduleSpecifier;
+      if (clause === undefined || clause.isTypeOnly || !ts.isStringLiteral(spec) || !/^\.\.?\//.test(spec.text)) return [];
+      const entry = (local: string, name: string): readonly [string, NamedImport] => [local, { module: spec.text, name }];
+      const b = clause.namedBindings;
+      return [
+        ...(clause.name === undefined ? [] : [entry(clause.name.text, "default")]),
+        ...(b !== undefined && ts.isNamedImports(b)
+          ? b.elements.filter((el) => !el.isTypeOnly).map((el) => entry(el.name.text, (el.propertyName ?? el.name).text))
+          : []),
+      ];
     }),
   );
 
@@ -135,7 +134,6 @@ const isShadowed = (id: ts.Identifier): boolean => {
 type Ref = { readonly claim: Claim } | { readonly error: string };
 
 const lookup = (c: Ctx, imp: NamedImport, label: string): Ref => {
-  if (imp.name === "default") return { error: `"${label}" is a default export; claim handles must be named exports` };
   const claim = handleKeys(c.file, imp).map((k) => c.handles.get(k)).find((v) => v !== undefined);
   return claim === undefined ? { error: `"${label}" imported from "${imp.module}" is not a known claim handle` } : { claim };
 };
@@ -158,7 +156,7 @@ const refOf = (e: ts.Expression, c: Ctx): Ref => {
   }
   const imp = c.imports.get(e.text);
   return imp === undefined
-    ? { error: `claim handle "${e.text}" must be a named import or a member of a namespace import (\`ns.handle\`) from a relative claims module (local, default, re-exported and package imports are not supported)` }
+    ? { error: `claim handle "${e.text}" must be a named import, a default import or a member of a namespace import (\`ns.handle\`) from a relative claims module (local, re-exported and package imports are not supported)` }
     : lookup(c, imp, e.text);
 };
 

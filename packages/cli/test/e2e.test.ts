@@ -183,6 +183,15 @@ describe("e2e: project test processes write results, goldn analyzes them", () =>
     expect(r.code).toBe(0);
   }, 60_000);
 
+  it("a default-exported claim imported as a default is matched to its test and passes", async () => {
+    const root = fixtureRoot("default-export");
+    const resultsDir = runProjectTests(root);
+    const r = await cli(["evidence", resultsDir, "--cwd", root, "--verbose"]);
+    expect(r.out).not.toContain("unresolvable-declaration");
+    expect(statusesOf(r.out)).toEqual(["fixture.default-export=passed"]);
+    expect(r.code).toBe(0);
+  }, 60_000);
+
   it("two claims with the same description cannot title two tests: the collision is reported and neither test counts", async () => {
     const root = fixtureRoot("same-description");
     const r = await cli(["coverage", "--cwd", root, "--verbose"]);

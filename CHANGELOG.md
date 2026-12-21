@@ -15,10 +15,7 @@ All notable changes to `@goldn/core`, `@goldn/vitest` and `@goldn/cli`. The thre
 - Reports are grouped by claims file, in the style of Vitest: one line per file (`✔ src/checkout.claim.ts (3 claims) 4ms`), then only the claims that need attention, and a summary (`Claim Files`, `Claims`, `Start at`, `Duration`). `--verbose` lists every claim with its tests. `evidence` shows how long each file's tests took; `coverage` runs no tests and shows no times.
 - `@goldn/core`: `ClaimReport.file` (the claims file that declared the claim), the `claimFiles` input of `buildReport`, and `claimSites(claim)`, the files on the call stack where `claim()` was called. A claim is attributed to the claims file that called `claim()`, so a claims file that imports another one does not take its claims.
 - Claim handles can be members of a namespace import: `import * as claims from "./checkout.claim.ts"`, then `satisfies(claims.failedPayment, …)` and `claims.failedPayment.description`. Namespaces from packages, type-only namespace imports, element access (`claims["x"]`) and shadowed namespaces are still rejected.
-
-### Changed
-
-- A default export is never a claim handle: `import { default as x }` is now rejected like a default import and `ns.default`.
+- Claim handles can be default exports: `export default claim(…)` in the claims file, then `import failed from "./checkout.claim.ts"` (also `import { default as failed }` and `claims.default`) in the test. A default export is keyed by its module (`<claims file>#default`), whatever the local name.
 
 ## [0.2.0] - 2026-12-21
 
