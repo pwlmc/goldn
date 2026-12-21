@@ -1,6 +1,6 @@
 {
   "name": "@goldn/cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Specification system and evidence collector: declare claims, link tests to them, report evidence.",
   "license": "MIT",
   "type": "module",
@@ -8,7 +8,8 @@
     "node": "^22.18.0 || ^24.0.0 || >=26.0.0"
   },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "exports": {
     "./api": {
@@ -23,7 +24,7 @@
   "scripts": {
     "build": "tsdown",
     "prepublishOnly": "npm run build --prefix ../..",
-    "prepack": "node -e \"require('node:fs').copyFileSync('../../LICENSE', 'LICENSE')\" && node -e \"require('node:fs').copyFileSync('../../README.md', 'README.md')\""
+    "prepack": "node -e \"require('node:fs').copyFileSync('../../LICENSE', 'LICENSE')\" && node -e \"require('node:fs').copyFileSync('../../README.md', 'README.md')\" && node -e \"require('node:fs').copyFileSync('../../CHANGELOG.md', 'CHANGELOG.md')\""
   },
   "publishConfig": {
     "access": "public"
@@ -34,8 +35,8 @@
     "directory": "packages/cli"
   },
   "dependencies": {
-    "@goldn/core": "^0.1.0",
-    "@goldn/vitest": "^0.1.0",
+    "@goldn/core": "^0.2.0",
+    "@goldn/vitest": "^0.2.0",
     "ok-fp": "^0.9.0",
     "yargs": "^18.2.1"
   }
