@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
+import type { Claim } from "@goldn/core";
 import { discoverInSource } from "./discover.ts";
 
 const src = (lines: readonly string[]): string => lines.join("\n");
-const none: ReadonlyMap<string, string> = new Map();
-const handles: ReadonlyMap<string, string> = new Map([["x.claim.ts#successfulPayment", "checkout.successful-payment"], ["x.claim.ts#other", "a.other"], ["y.claim.ts#other", "b.other"]]);
+const claim = (id: string, description: string): Claim => ({ id, description });
+const none: ReadonlyMap<string, Claim> = new Map();
+const handles: ReadonlyMap<string, Claim> = new Map([
+  ["x.claim.ts#successfulPayment", claim("checkout.successful-payment", "A payment succeeds")],
+  ["x.claim.ts#other", claim("a.other", "Something else holds")],
+  ["y.claim.ts#other", claim("b.other", "Another thing holds")],
+]);
 
 describe("discoverInSource", () => {
   it("names nested describes and records line numbers", () => {
@@ -115,7 +121,7 @@ describe("discoverInSource", () => {
     const r = discoverInSource("src/t/x.test.ts", src([
       `import { f } from "../c.claim.js";`,
       `it("a", satisfies(f, () => {}));`,
-    ]), new Map([["src/c.claim.ts#f", "c.f"]]));
+    ]), new Map([["src/c.claim.ts#f", claim("c.f", "C holds")]]));
     expect(r.diagnostics).toEqual([]);
     expect(r.declarations.map((d) => d.claimId)).toEqual(["c.f"]);
   });
@@ -159,5 +165,97 @@ describe("discoverInSource", () => {
     const ns = diag([`import * as ns from "./x.claim.ts";`, `it("a", satisfies(ns.other, () => {}));`]);
     expect(ns.declarations).toEqual([]);
     expect(ns.diagnostics).toHaveLength(1);
+  });
+
+  describe("titles taken from a claim description", () => {
+    it("uses the description of an imported handle as the test and the describe title", () => {
+      const r = diag([
+        `import { other, successfulPayment } from "./x.claim.ts";`,
+        `describe(successfulPayment.description, () => {`,
+        `  it(other.description, satisfies(other, () => {}));`,
+        `});`,
+      ]);
+      expect(r.diagnostics).toEqual([]);
+      expect(r.declarations).toEqual([
+        {
+          claimId: "a.other",
+          testId: "x.test.ts::A payment succeeds > Something else holds",
+          framework: "vitest",
+          file: "x.test.ts",
+          name: "A payment succeeds > Something else holds",
+          line: 3,
+        },
+      ]);
+    });
+
+    it("takes the description of the handle's own module when two modules export the same name", () => {
+      const r = diag([
+        `import { other } from "./x.claim.ts";`,
+        `import { other as o2 } from "./y.claim.ts";`,
+        `it(o2.description, satisfies(other, () => {}));`,
+      ]);
+      expect(r.diagnostics).toEqual([]);
+      expect(r.declarations.map((d) => [d.claimId, d.name])).toEqual([["a.other", "Another thing holds"]]);
+    });
+
+    it("mixes literal and description titles", () => {
+      const r = diag([imp, `describe("group", () => { it(other.description, satisfies(other, () => {})); });`]);
+      expect(r.declarations.map((d) => d.name)).toEqual(["group > Something else holds"]);
+    });
+
+    it("ignores description titles on tests that do not declare a claim", () => {
+      const r = diag([imp, `it(other.description, () => {});`]);
+      expect(r).toEqual({ declarations: [], diagnostics: [] });
+    });
+
+    it.each([
+      ["a shadowed handle", [imp, `describe("d", (other) => { it(other.description, satisfies(other, () => {})); });`], /shadowed/],
+      ["a local object", [imp, `const x = { description: "t" };`, `it(x.description, satisfies(other, () => {}));`], /named import/],
+      ["an unknown handle", [imp, `import { missing } from "./x.claim.ts";`, `it(missing.description, satisfies(other, () => {}));`], /not a known claim handle/],
+      ["a namespace import", [imp, `import * as ns from "./x.claim.ts";`, `it(ns.other.description, satisfies(other, () => {}));`], /imported claim handle/],
+      ["another property", [imp, `it(other.id, satisfies(other, () => {}));`], /string literal or the `description`/],
+      ["a describe title that does not resolve", [imp, `import { nope } from "./z.claim.ts";`, `describe(nope.description, () => { it("b", satisfies(other, () => {})); });`], /named import|not a known claim handle/],
+    ])("rejects %s", (_name, lines, message) => {
+      const r = diag(lines);
+      expect(r.declarations).toEqual([]);
+      expect(r.diagnostics).toHaveLength(1);
+      expect(r.diagnostics[0]?.message).toMatch(message);
+    });
+  });
+
+  describe("tests that share a full title", () => {
+    // Two claims may share a description (their ids differ); titling both tests with it makes the titles collide.
+    const sameWords: ReadonlyMap<string, Claim> = new Map([
+      ["x.claim.ts#one", claim("t.one", "Same words")],
+      ["x.claim.ts#two", claim("t.two", "Same words")],
+    ]);
+    const head = `import { one, two } from "./x.claim.ts";`;
+    const twins = (lines: readonly string[]) => discoverInSource("x.test.ts", src([head, ...lines]), sameWords);
+
+    it("drops and reports tests titled with the description of two claims that share it", () => {
+      const r = twins([`it(one.description, satisfies(one, () => {}));`, `it(two.description, satisfies(two, () => {}));`]);
+      expect(r.declarations).toEqual([]);
+      expect(r.diagnostics).toEqual([expect.objectContaining({ severity: "error", code: "duplicate-test-title", file: "x.test.ts" })]);
+      expect(r.diagnostics[0]?.message).toContain(`"Same words" (lines 2, 3)`);
+    });
+
+    it("also catches shared literal titles and leaves the other tests of the file alone", () => {
+      const r = diag([imp, `it("t", satisfies(other, () => {}));`, `it("t", satisfies(other, () => {}));`, `it("u", satisfies(other, () => {}));`]);
+      expect(r.declarations.map((d) => d.name)).toEqual(["u"]);
+      expect(r.diagnostics).toHaveLength(1);
+    });
+
+    it("allows the same title under different describes, and one test for several claims", () => {
+      const r = twins([
+        `describe("a", () => { it(one.description, satisfies(one, () => {})); });`,
+        `describe("b", () => { it(one.description, satisfies([one, two], () => {})); });`,
+      ]);
+      expect(r.diagnostics).toEqual([]);
+      expect(r.declarations.map((d) => [d.claimId, d.name])).toEqual([
+        ["t.one", "a > Same words"],
+        ["t.one", "b > Same words"],
+        ["t.two", "b > Same words"],
+      ]);
+    });
   });
 });

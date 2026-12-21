@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Claim } from "@goldn/core";
 import { analyze } from "../src/runner.ts";
 import { decl, failed, fakeAdapter, fixtureRoot, passed } from "./helpers.ts";
 
@@ -59,12 +60,12 @@ describe("analyze pipeline", () => {
     expect(r.match(() => [], (rep) => rep.diagnostics.map((d) => d.code))).toEqual(["invalid-results"]);
   });
 
-  it("passes file#export -> claim id handles to adapters", async () => {
-    const seen: ReadonlyMap<string, string>[] = [];
+  it("passes file#export -> claim handles to adapters", async () => {
+    const seen: ReadonlyMap<string, Claim>[] = [];
     await analyze({ root, selection: {}, adapters: [fakeAdapter({ declarations: [], onDiscover: (h) => seen.push(h) })], results: [] }).run();
     expect(seen).toHaveLength(1);
     expect(Object.fromEntries(seen[0] ?? [])).toEqual({
-      "failing.claim.ts#brokenFeature": "fixture.broken-feature",
+      "failing.claim.ts#brokenFeature": { id: "fixture.broken-feature", description: "The broken feature works" },
     });
   });
 

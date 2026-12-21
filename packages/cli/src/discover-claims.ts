@@ -3,18 +3,18 @@ import { readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Either, TaskEither, left, right, taskRight } from "ok-fp";
-import type { Claim, ClaimId } from "@goldn/core";
+import type { Claim } from "@goldn/core";
 import type { Diagnostic } from "@goldn/core";
 
 export type ClaimDiscovery = {
   readonly claims: readonly Claim[];
-  readonly handles: ReadonlyMap<string, ClaimId>;
+  readonly handles: ReadonlyMap<string, Claim>;
   readonly diagnostics: readonly Diagnostic[];
 };
 
 type WorkerOutput = {
   readonly claims: readonly Claim[];
-  readonly handles: readonly { readonly file: string; readonly name: string; readonly id: ClaimId }[];
+  readonly handles: readonly { readonly file: string; readonly name: string; readonly claim: Claim }[];
   readonly failures: readonly { readonly file: string; readonly message: string }[];
 };
 
@@ -66,7 +66,7 @@ const posixRel = (root: string, file: string): string => relative(root, file).sp
 
 const toDiscovery = (root: string, out: WorkerOutput): ClaimDiscovery => ({
   claims: out.claims,
-  handles: new Map(out.handles.map((h): readonly [string, ClaimId] => [`${posixRel(root, h.file)}#${h.name}`, h.id])),
+  handles: new Map(out.handles.map((h): readonly [string, Claim] => [`${posixRel(root, h.file)}#${h.name}`, h.claim])),
   diagnostics: out.failures.map(
     (f): Diagnostic => ({
       severity: "error",

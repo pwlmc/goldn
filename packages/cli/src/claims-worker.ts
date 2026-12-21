@@ -19,9 +19,9 @@ for (const f of files) loaded.push(await load(f));
 
 const claims: readonly Claim[] = registeredClaims();
 const handles = loaded.flatMap((l) =>
-  l.exports.flatMap(([name, value]): readonly { readonly file: string; readonly name: string; readonly id: string }[] => {
+  l.exports.flatMap(([name, value]): readonly { readonly file: string; readonly name: string; readonly claim: Claim }[] => {
     const found = claims.find((c) => c === value);
-    return found === undefined ? [] : [{ file: l.file, name, id: found.id }];
+    return found === undefined ? [] : [{ file: l.file, name, claim: found }];
   }),
 );
 const failures = loaded.flatMap((l) => (l.failure === undefined ? [] : [l.failure]));

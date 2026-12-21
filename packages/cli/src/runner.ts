@@ -13,7 +13,7 @@ import type {
   Report,
   Selection,
 } from "@goldn/core";
-import type { ClaimId } from "@goldn/core";
+import type { Claim } from "@goldn/core";
 import { discoverClaims } from "./discover-claims.ts";
 
 export type AnalyzeInput = {
@@ -32,7 +32,7 @@ const adapterFailure = (adapter: Adapter, message: string): Diagnostic => ({
   message: `adapter "${adapter.name}" discovery failed: ${message}`,
 });
 
-const discoverWith = (root: string, handles: ReadonlyMap<string, ClaimId>) => (adapter: Adapter): TaskEither<string, AdapterDiscovery> =>
+const discoverWith = (root: string, handles: ReadonlyMap<string, Claim>) => (adapter: Adapter): TaskEither<string, AdapterDiscovery> =>
   adapter
     .discover(root, handles)
     .orElse((message) =>

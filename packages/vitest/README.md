@@ -23,7 +23,18 @@ describe("checkout", () => {
 });
 ```
 
-`satisfies` takes a claim handle, or an array of them, and declares that the test is responsible for it. A passing test is evidence for the claim, not proof. Handles must be named imports from a relative `*.claim.ts` module, and test titles must be string literals, because `goldn coverage` finds them by static analysis.
+`satisfies` takes a claim handle, or an array of them, and declares that the test is responsible for it. A passing test is evidence for the claim, not proof. Handles must be named imports from a relative `*.claim.ts` module. Test titles must be string literals or the `description` of such a handle, because `goldn coverage` finds them by static analysis:
+
+```ts
+it(
+  successfulPayment.description, // the same title as the claim, kept in sync
+  satisfies(successfulPayment, () => {
+    // ...
+  }),
+);
+```
+
+Tests in one file need distinct full titles (`describe` titles plus the test title). Tests that share one, including two claims with the same description used as titles, are reported as `duplicate-test-title` errors and do not count as evidence.
 
 ## Write results files
 

@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { taskLeft, taskRight } from "ok-fp";
-import type { Adapter, AdapterDiscovery, Declaration, ExecutionResult } from "@goldn/core";
+import type { Adapter, AdapterDiscovery, Claim, Declaration, ExecutionResult } from "@goldn/core";
 
 export const fixtureRoot = (name: string): string =>
   fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url));
@@ -20,7 +20,7 @@ export type FakeOptions = {
   readonly declarations: readonly Declaration[];
   readonly discoverFails?: boolean;
   /** Receives the handles map passed to `discover`. */
-  readonly onDiscover?: (handles: ReadonlyMap<string, string>) => void;
+  readonly onDiscover?: (handles: ReadonlyMap<string, Claim>) => void;
 };
 
 /** Test double: a static adapter returning fixed declarations. */

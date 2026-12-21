@@ -104,7 +104,7 @@ describe("e2e: project test processes write results, goldn analyzes them", () =>
     expect(r.code).toBe(1);
   }, 60_000);
 
-  it("coverageout example (two processes, two results files) covers passed, inconclusive, uncovered", async () => {
+  it("checkout example (two processes, two results files) covers passed, inconclusive, uncovered", async () => {
     const root = exampleRoot();
     const resultsDir = runProjectTests(root);
     const r = await cli(["evidence", resultsDir, "--cwd", root]);
@@ -141,6 +141,23 @@ describe("e2e: project test processes write results, goldn analyzes them", () =>
     const r = await cli(["evidence", resultsDir, "--cwd", root]);
     expect(r.out).toContain("unresolvable-declaration");
     expect(statusesOf(r.out)).toEqual(["shadowed.feature=uncovered"]);
+    expect(r.code).toBe(1);
+  }, 60_000);
+
+  it("a test titled with its claim's description is matched to the title the reporter records", async () => {
+    const root = fixtureRoot("described");
+    const resultsDir = runProjectTests(root);
+    const r = await cli(["evidence", resultsDir, "--cwd", root]);
+    expect(r.out).not.toContain("unresolvable-declaration");
+    expect(statusesOf(r.out)).toEqual(["fixture.titled=passed"]);
+    expect(r.code).toBe(0);
+  }, 60_000);
+
+  it("two claims with the same description cannot title two tests: the collision is reported and neither test counts", async () => {
+    const root = fixtureRoot("same-description");
+    const r = await cli(["coverage", "--cwd", root]);
+    expect(r.out).toContain("duplicate-test-title");
+    expect(statusesOf(r.out).toSorted()).toEqual(["samedesc.first=uncovered", "samedesc.second=uncovered"]);
     expect(r.code).toBe(1);
   }, 60_000);
 

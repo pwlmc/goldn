@@ -3,9 +3,9 @@ import { join, posix, relative, sep } from "node:path";
 import ts from "typescript";
 import { TaskEither } from "ok-fp";
 import type { Declaration, Diagnostic, AdapterDiscovery } from "@goldn/core";
-import type { ClaimId } from "@goldn/core";
+import type { Claim } from "@goldn/core";
 
-type Handles = ReadonlyMap<string, ClaimId>;
+type Handles = ReadonlyMap<string, Claim>;
 
 export const FRAMEWORK = "vitest";
 const TEST_FILE = /\.(test|spec)\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
@@ -112,9 +112,9 @@ const isShadowed = (id: ts.Identifier): boolean => {
   return up(id.parent);
 };
 
-type Ref = { readonly id: string } | { readonly error: string };
+type Ref = { readonly claim: Claim } | { readonly error: string };
 
-/** Claim id from an imported handle identifier. */
+/** Claim of an imported handle identifier. */
 const refOf = (e: ts.Expression, c: Ctx): Ref => {
   if (literal(e) !== undefined) return { error: "claim references must be imported claim handles, not string ids" };
   if (!ts.isIdentifier(e)) return { error: "claim reference must be an imported claim handle or an array of those" };
@@ -123,10 +123,10 @@ const refOf = (e: ts.Expression, c: Ctx): Ref => {
   if (imp === undefined) {
     return { error: `claim handle "${e.text}" must be a named import from a relative claims module (local, namespace, default, re-exported and package imports are not supported)` };
   }
-  const id = handleKeys(c.file, imp).map((k) => c.handles.get(k)).find((v) => v !== undefined);
-  return id === undefined
+  const claim = handleKeys(c.file, imp).map((k) => c.handles.get(k)).find((v) => v !== undefined);
+  return claim === undefined
     ? { error: `"${e.text}" imported from "${imp.module}" is not a known claim handle` }
-    : { id };
+    : { claim };
 };
 
 /** Claim ids from a reference or array of references, or the first error. */
@@ -134,7 +134,20 @@ const claimIdsOf = (e: ts.Expression | undefined, c: Ctx): { readonly ids: reado
   if (e === undefined) return { error: "satisfies() needs a claim reference" };
   const items = (ts.isArrayLiteralExpression(e) ? e.elements : [e]).map((el) => refOf(el, c));
   const bad = items.find((i): i is { readonly error: string } => "error" in i);
-  return bad ?? { ids: items.flatMap((i) => ("id" in i ? [i.id] : [])) };
+  return bad ?? { ids: items.flatMap((i) => ("claim" in i ? [i.claim.id] : [])) };
+};
+
+type Title = { readonly title: string } | { readonly error: string };
+
+/** A test or describe title: a string literal, or `<imported claim handle>.description` (the exact title the runner reports). */
+const titleOf = (e: ts.Expression | undefined, c: Ctx): Title => {
+  const text = literal(e);
+  if (text !== undefined) return { title: text };
+  if (e !== undefined && ts.isPropertyAccessExpression(e) && e.name.text === "description") {
+    const ref = refOf(e.expression, c);
+    return "claim" in ref ? { title: ref.claim.description } : ref;
+  }
+  return { error: "test or describe title must be a string literal or the `description` of an imported claim handle" };
 };
 
 const isSatisfiesCall = (e: ts.Node): e is ts.CallExpression =>
@@ -143,7 +156,7 @@ const isSatisfiesCall = (e: ts.Node): e is ts.CallExpression =>
 type Ctx = {
   readonly file: string;
   readonly sf: ts.SourceFile;
-  readonly describes: readonly (string | undefined)[];
+  readonly describes: readonly Title[];
   readonly handles: Handles;
   readonly imports: ReadonlyMap<string, NamedImport>;
 };
@@ -152,18 +165,17 @@ const visitTest = (call: ts.CallExpression, c: Ctx): Found => {
   const sat = call.arguments.find(isSatisfiesCall);
   if (sat === undefined) return empty;
   const line = c.sf.getLineAndCharacterOfPosition(call.getStart(c.sf)).line + 1;
-  const title = literal(call.arguments[0]);
+  const titles = [...c.describes, titleOf(call.arguments[0], c)];
   const refs = claimIdsOf(sat.arguments[0], c);
   const bad = (message: string): Found => ({
     declarations: [],
     diagnostics: [{ severity: "error", code: "unresolvable-declaration", message: `${c.file}:${line}: ${message}`, file: c.file }],
   });
-  if (title === undefined || c.describes.some((d) => d === undefined)) {
-    return bad("test or describe title is not a string literal");
-  }
+  const badTitle = titles.find((t): t is { readonly error: string } => "error" in t);
+  if (badTitle !== undefined) return bad(badTitle.error);
   if ("error" in refs) return bad(refs.error);
   const ids = refs.ids;
-  const name = [...c.describes, title].join(SEP);
+  const name = titles.flatMap((t) => ("title" in t ? [t.title] : [])).join(SEP);
   return {
     declarations: ids.map((claimId) => ({ claimId, testId: `${c.file}::${name}`, framework: FRAMEWORK, file: c.file, name, line })),
     diagnostics: [],
@@ -175,7 +187,7 @@ const visit = (node: ts.Node, c: Ctx): Found => {
     const root = rootOf(node.expression);
     if (root === "test" || root === "it") return visitTest(node, c);
     if (root === "describe" || root === "suite") {
-      const inner: Ctx = { ...c, describes: [...c.describes, literal(node.arguments[0])] };
+      const inner: Ctx = { ...c, describes: [...c.describes, titleOf(node.arguments[0], c)] };
       return merge(node.arguments.map((a) => visit(a, inner)));
     }
   }
@@ -185,10 +197,32 @@ const visit = (node: ts.Node, c: Ctx): Found => {
 const childrenOf = (node: ts.Node, c: Ctx): readonly Found[] =>
   node.getChildren(c.sf).map((n) => visit(n, c));
 
+/**
+ * Results are merged by test id, so tests of one file that share a full title cannot be told apart: a skipped twin
+ * would lend its claim the other's pass. Their declarations are dropped and reported instead.
+ */
+const rejectSharedTitles = (file: string, found: Found): Found => {
+  const shared = found.declarations.filter((d) => found.declarations.some((o) => o.testId === d.testId && o.line !== d.line));
+  const ids = new Set(shared.map((d) => d.testId));
+  const diagnostics = [...ids].map((testId): Diagnostic => {
+    const group = shared.filter((d) => d.testId === testId);
+    const lines = [...new Set(group.flatMap((d) => (d.line === undefined ? [] : [d.line])))].toSorted((a, b) => a - b);
+    return {
+      severity: "error",
+      code: "duplicate-test-title",
+      message: `${file}: ${lines.length} tests share the title "${group[0]?.name ?? testId}" (lines ${lines.join(", ")}); results are keyed by title, so none of them counts as evidence. Give each test a distinct title (two claims with the same description need different titles).`,
+      file,
+    };
+  });
+  return ids.size === 0
+    ? found
+    : { declarations: found.declarations.filter((d) => !ids.has(d.testId)), diagnostics: [...found.diagnostics, ...diagnostics] };
+};
+
 /** Pure: static discovery over one file's text. `file` is the posix relative path. */
 export const discoverInSource = (file: string, text: string, handles: Handles): Found => {
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, /\.(tsx|jsx)$/.test(file) ? ts.ScriptKind.TSX : undefined);
-  return visit(sf, { file, sf, describes: [], handles, imports: importedNames(sf) });
+  return rejectSharedTitles(file, visit(sf, { file, sf, describes: [], handles, imports: importedNames(sf) }));
 };
 
 const walk = async (dir: string): Promise<readonly string[]> => {

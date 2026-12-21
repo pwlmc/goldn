@@ -164,6 +164,17 @@ it(
 );
 ```
 
+A claim's description can also be the test title, so the two cannot drift apart:
+
+```ts
+it(
+  successfulPayment.description,
+  satisfies(successfulPayment, () => {
+    // ...
+  }),
+);
+```
+
 ## CLI
 
 The binary is `goldn` (`npx goldn <command>`). goldn never runs tests.
@@ -275,7 +286,9 @@ Types: `Claim`, `ClaimId`, `ClaimOptions`, `Json`, `SpecError`.
 
 Reporter: `@goldn/vitest/reporter` default export, options `{ outputFile?: string }` (relative to the Vitest root; default `goldn-results/vitest-<pid>.json`). It records every test (`testId` = module path relative to the Vitest root `::` full name joined by `>`, plus claim ids) and writes a `ResultsFile` at the end of the run.
 
-Declarations are found statically. Claims must be passed as handles that are named imports from a relative claims module (`import { failedPayment } from "./checkout.claim.ts"`); local, default, namespace, re-exported, package-imported or shadowed references are rejected. Test and `describe` titles must be string literals. Anything else raises an `unresolvable-declaration` diagnostic.
+Declarations are found statically. Claims must be passed as handles that are named imports from a relative claims module (`import { failedPayment } from "./checkout.claim.ts"`); local, default, namespace, re-exported, package-imported or shadowed references are rejected. Test and `describe` titles must be string literals or the `description` of such a handle (`it(failedPayment.description, satisfies(failedPayment, …))`). Anything else raises an `unresolvable-declaration` diagnostic.
+
+Tests of one file need distinct full titles (the `describe` titles plus the test title), because results are matched to declarations by title. Tests that share one, including two claims with the same description used as titles, raise a `duplicate-test-title` error, and none of them counts as evidence.
 
 ### `@goldn/core`: engine
 
