@@ -1,6 +1,6 @@
 {
   "name": "@goldn/core",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "goldn claims, claim-to-test graph, evidence and status evaluation (framework-neutral).",
   "license": "MIT",
   "type": "module",

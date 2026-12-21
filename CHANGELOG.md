@@ -4,6 +4,8 @@ This file lists all notable changes to `@goldn/core`, `@goldn/vitest` and `@gold
 
 ## Next release
 
+## [0.4.0] - 2026-12-21
+
 ### Breaking
 
 - `@goldn/core`: `claims(name, descriptions)` no longer exists. Use `describe` to open a scope, and `scope.claim` to declare a claim in it. To migrate, change `export const checkout = claims("checkout", { failedPayment: "…" })` to `const scope = describe("Checkout")` and `export const checkout = { failedPayment: scope.claim("…", { id: "failed-payment" }) }`. This keeps the id `checkout.failed-payment`. A scope adds its own id to the claims in it, so claims that you do not pin with `id` get new ids.
