@@ -1,24 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { satisfies } from "@goldn/vitest";
-import { failedPayment, successfulPayment, totalFormatting } from "./checkout.claim.ts";
+import { checkout } from "./checkout.claim.ts";
 import { newOrder, processPayment } from "./checkout.ts";
 
 describe("checkout", () => {
-  it(
-    "pays an approved order",
-    satisfies([successfulPayment, failedPayment], () => {
-      const paid = processPayment(newOrder("o-1", 1999), "approved");
-      expect(paid.status).toBe("paid");
+  it(satisfies([checkout.successfulPayment, checkout.failedPayment]), () => {
+    const paid = processPayment(newOrder("o-1", 1999), "approved");
+    expect(paid.status).toBe("paid");
 
-      const failed = processPayment(newOrder("o-2", 1999), "declined");
-      expect(failed.status).toBe("failed");
-    }),
-  );
+    const failed = processPayment(newOrder("o-2", 1999), "declined");
+    expect(failed.status).toBe("failed");
+  });
 
-  it.skip(
-    "formats totals",
-    satisfies(totalFormatting, () => {
-      expect(true).toBe(true);
-    }),
-  );
+  it.skip(satisfies(checkout.totalFormatting), () => {
+    expect(true).toBe(true);
+  });
 });

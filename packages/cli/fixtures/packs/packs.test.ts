@@ -5,9 +5,9 @@ import * as all from "./packs.claim.ts";
 import { checkoutClaims as checkout } from "./packs.claim.ts";
 
 describe("checkout", () => {
-  it(checkout.successfulPayment.description, satisfies(checkout.successfulPayment, () => {}));
-  it("fails the payment", satisfies(all.checkoutClaims.failedPayment, () => {}));
-  it("quotes the key", satisfies(checkout["needs-quotes"], () => {}));
+  it(satisfies(checkout.successfulPayment), () => {});
+  it(satisfies(all.checkoutClaims.failedPayment, "fails the payment"), () => {});
+  it(satisfies(checkout["needs-quotes"]), () => {});
 });
 
-it("rejects an empty cart", satisfies(cart.emptyCart, () => {}));
+it(satisfies(cart.emptyCart), () => {});

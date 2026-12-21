@@ -105,6 +105,21 @@ export const claims = <const K extends string>(
 /** Whether `value` is an object returned by `claims()`. */
 export const isClaimPack = (value: unknown): boolean => typeof value === "object" && value !== null && packTable().has(value);
 
+/** `A payment succeeds` -> `a payment succeeds`; a first word with another capital (`API`, `HTTPServer`) is kept as written. */
+const lowerFirst = (text: string): string => {
+  const word = text.split(/\s/, 1)[0] ?? "";
+  const capitals = word.match(/\p{Lu}/gu)?.length ?? 0;
+  return capitals === 1 && /^\p{Lu}/u.test(word) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
+};
+
+/**
+ * Test title for one or more claims: the description of one claim as written, or the descriptions joined with
+ * " and ", each one after the first starting with a lowercase letter (`A payment succeeds and an order is created`).
+ * Adapters and discovery share it, so a title computed from source text equals the title the runner reports.
+ */
+export const titleOfClaims = (items: readonly Pick<Claim, "description">[]): string =>
+  items.map((c, i) => (i === 0 ? c.description : lowerFirst(c.description))).join(" and ");
+
 // U+D800 is a lone surrogate, which a well-formed export name can never contain, so no export name can imitate it.
 const MEMBER_SEPARATOR = "\uD800";
 

@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { deriveClaimId } from "@goldn/core";
 import { vitestAdapter } from "@goldn/vitest";
 import { main } from "../src/main.ts";
 import { exampleRoot, fixtureRoot } from "./helpers.ts";
@@ -91,9 +90,9 @@ const statusesOf = (out: string): readonly string[] =>
   });
 
 const failedId = "checkout.failed-payment";
-const successId = deriveClaimId("An approved payment marks the order as paid");
-const formatId = deriveClaimId("Order totals are formatted as dollars with two decimals");
-const refundId = deriveClaimId("A paid order can be refunded");
+const successId = "checkout.successful-payment";
+const formatId = "checkout.total-formatting";
+const refundId = "checkout.refund";
 
 describe("e2e: project test processes write results, goldn analyzes them", () => {
   it("failing fixture: the failing test fails its claim", async () => {
@@ -165,7 +164,7 @@ describe("e2e: project test processes write results, goldn analyzes them", () =>
     expect(r.code).toBe(1);
   }, 60_000);
 
-  it("a test titled with its claim's description is matched to the title the reporter records", async () => {
+  it("a test titled by satisfies(claim) is matched to the title the reporter records", async () => {
     const root = fixtureRoot("described");
     const resultsDir = runProjectTests(root);
     const r = await cli(["evidence", resultsDir, "--cwd", root, "--verbose"]);
@@ -210,12 +209,21 @@ describe("e2e: project test processes write results, goldn analyzes them", () =>
     expect(r.code).toBe(1);
   }, 60_000);
 
-  it("two claims with the same description cannot title two tests: the collision is reported and neither test counts", async () => {
+  it("a generated title is refused when two claims have the same description: neither claim is covered", async () => {
     const root = fixtureRoot("same-description");
     const r = await cli(["coverage", "--cwd", root, "--verbose"]);
-    expect(r.out).toContain("duplicate-test-title");
+    expect(r.out).toContain("have the same description");
     expect(statusesOf(r.out).toSorted()).toEqual(["samedesc.first=uncovered", "samedesc.second=uncovered"]);
     expect(r.code).toBe(1);
+  }, 60_000);
+
+  it("an explicit title makes claims with the same description usable: each test is matched to its own claim", async () => {
+    const root = fixtureRoot("same-description-titled");
+    const resultsDir = runProjectTests(root);
+    const r = await cli(["evidence", resultsDir, "--cwd", root, "--verbose"]);
+    expect(r.out).not.toContain("unresolvable-declaration");
+    expect(statusesOf(r.out).toSorted()).toEqual(["samedesc.first=passed", "samedesc.second=passed"]);
+    expect(r.code).toBe(0);
   }, 60_000);
 
   it("coverage: static statuses, no tests run, no results directory created", async () => {

@@ -8,7 +8,6 @@ export type CaseLike = {
   readonly module: { readonly moduleId: string };
   result(): { readonly state: string; readonly errors?: ReadonlyArray<{ readonly message?: string }> };
   diagnostic(): { readonly duration: number } | undefined;
-  meta(): { readonly goldn?: { readonly claims?: unknown } };
 };
 type Mod = { readonly children: { allTests(): Iterable<CaseLike> } };
 type ReporterOptions = { readonly outputFile?: string };
@@ -19,14 +18,12 @@ export const testResultOf =
     const r = t.result();
     const state = r.state === "passed" ? "passed" : r.state === "failed" ? "failed" : "skipped";
     const error = r.errors?.[0]?.message;
-    const claims = t.meta().goldn?.claims;
     return {
       testId: `${relative(root, t.module.moduleId).split(sep).join("/")}::${t.fullName}`,
       framework: "vitest",
       state,
       durationMs: t.diagnostic()?.duration ?? 0,
       ...(state === "failed" && error !== undefined ? { error } : {}),
-      ...(Array.isArray(claims) ? { claimIds: claims as readonly string[] } : {}),
     };
   };
 

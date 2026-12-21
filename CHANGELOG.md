@@ -6,11 +6,18 @@ All notable changes to `@goldn/core`, `@goldn/vitest` and `@goldn/cli`. The thre
 
 ### Breaking
 
+- `@goldn/vitest`: `satisfies` returns the test title and no longer wraps a test function. The `satisfies(claim, fn)` wrapper is removed. Migration: `it(title, satisfies(c, fn))` becomes `it(satisfies(c), fn)`. To keep your own title, write `it(satisfies(c, title), fn)`.
+- `@goldn/vitest`: `satisfies()` anywhere except as the first argument of `it(...)` or `test(...)` is an error, including `describe(...)`, `.each` and `.for`. `it.each`, `test.each`, `it.for` and `test.for` are not supported yet.
+- `@goldn/vitest`: the reporter no longer writes `claimIds`, and goldn no longer cross-checks claim ids at run time for Vitest. goldn matches a result to its declaration by the file and the full title. The optional `claimIds` field of the results file format still exists in `@goldn/core` for other adapters.
 - `@goldn/core`: `Evidence` has a required `durationMs`, taken from the test's result. Code that builds `Evidence` objects must set it.
 - `goldn coverage` output changed: a claim is `covered` or `uncovered`, with no reason lines, test states or summary of statuses a static run cannot report. `goldn evidence` and `goldn coverage` both print a different layout (see below), so scripts that parse the text need updating.
 
 ### Added
 
+- `satisfies(claims, title?)` takes an optional second argument, a string literal. When given, it is the test title and goldn generates nothing.
+- For an array of claims, the generated title joins the descriptions with " and ". Each description after the first starts with a lowercase letter, for example `An approved payment marks the order as paid and a declined payment marks the order as failed`.
+- `titleOfClaims(claims)` in `@goldn/core` builds the generated title. Adapters use it.
+- A generated title is an error when another claim has the same description, because a test that passes the other claim at run time could not be told apart. Give `satisfies()` an explicit title.
 - `--verbose` for `goldn coverage` and `goldn evidence`.
 - Reports are grouped by claims file, in the style of Vitest: one line per file (`✔ src/checkout.claim.ts (3 claims) 4ms`), then only the claims that need attention, and a summary (`Claim Files`, `Claims`, `Start at`, `Duration`). `--verbose` lists every claim with its tests. `evidence` shows how long each file's tests took; `coverage` runs no tests and shows no times.
 - `@goldn/core`: `ClaimReport.file` (the claims file that declared the claim), the `claimFiles` input of `buildReport`, and `claimSites(claim)`, the files on the call stack where `claim()` was called. A claim is attributed to the claims file that called `claim()`, so a claims file that imports another one does not take its claims.

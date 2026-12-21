@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, posix, relative, sep } from "node:path";
 import ts from "typescript";
 import { TaskEither } from "ok-fp";
-import { handleKey } from "@goldn/core";
+import { handleKey, titleOfClaims } from "@goldn/core";
 import type { Declaration, Diagnostic, AdapterDiscovery } from "@goldn/core";
 import type { Claim } from "@goldn/core";
 
@@ -13,6 +13,9 @@ const TEST_FILE = /\.(test|spec)\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const IGNORED_DIRS: ReadonlySet<string> = new Set(["node_modules", "dist", ".git"]);
 const MODIFIERS: ReadonlySet<string> = new Set(["only", "skip", "todo", "concurrent", "sequential", "fails", "shuffle", "runIf", "skipIf"]);
 const SEP = " > ";
+const WRAPPER_FORM = "satisfies() returns the test title and does not wrap a test function; write it(satisfies(claim), fn)";
+const STRAY_SATISFIES =
+  "satisfies() is only supported as the title of it(...) or test(...), also with .only, .skip and the other modifiers; it is not supported with .each, .for, describe or anywhere else";
 
 /** A test call with a resolvable title, by source position; `declared` when it declares at least one claim. */
 type Site = { readonly name: string; readonly pos: number; readonly at: string; readonly declared: boolean };
@@ -185,12 +188,13 @@ const refOf = (e: ts.Expression, c: Ctx): Ref => {
   return members.length > 1 ? tooDeep(label) : lookup(c, member === undefined ? imp : { ...imp, member }, label);
 };
 
-/** Claim ids from a reference or array of references, or the first error. */
-const claimIdsOf = (e: ts.Expression | undefined, c: Ctx): { readonly ids: readonly string[] } | { readonly error: string } => {
+/** Claims of a reference or an array of references, or the first error. */
+const claimsOf = (e: ts.Expression | undefined, c: Ctx): { readonly claims: readonly Claim[] } | { readonly error: string } => {
   if (e === undefined) return { error: "satisfies() needs a claim reference" };
   const items = (ts.isArrayLiteralExpression(e) ? e.elements : [e]).map((el) => refOf(el, c));
   const bad = items.find((i): i is { readonly error: string } => "error" in i);
-  return bad ?? { ids: items.flatMap((i) => ("claim" in i ? [i.claim.id] : [])) };
+  const claims = items.flatMap((i) => ("claim" in i ? [i.claim] : []));
+  return bad ?? (claims.length === 0 ? { error: "satisfies() needs at least one claim reference" } : { claims });
 };
 
 type Title = { readonly title: string } | { readonly error: string };
@@ -206,6 +210,32 @@ const titleOf = (e: ts.Expression | undefined, c: Ctx): Title => {
   return { error: "test or describe title must be a string literal or the `description` of an imported claim handle" };
 };
 
+type Satisfies = { readonly claims: readonly Claim[]; readonly title: string } | { readonly error: string };
+
+/**
+ * The claims and the test title of `satisfies(refs, title?)`. A given title is a string literal and is used as written.
+ * A generated title is the one the runner reports only while no other claim has the same description: otherwise a test
+ * that passes that other claim at run time would produce the same title and count as evidence for this one.
+ */
+const satisfiesOf = (call: ts.CallExpression, c: Ctx): Satisfies => {
+  const refs = claimsOf(call.arguments[0], c);
+  if ("error" in refs) return refs;
+  const [, second] = call.arguments;
+  if (call.arguments.length > 2) return { error: "satisfies() takes claim references and an optional title" };
+  if (second === undefined) {
+    const twin = refs.claims
+      .flatMap((claim) => [...c.handles.values()].filter((h) => h.id !== claim.id && h.description === claim.description).map((other) => ({ claim, other })))
+      .at(0);
+    return twin === undefined
+      ? { claims: refs.claims, title: titleOfClaims(refs.claims) }
+      : { error: `claims "${twin.claim.id}" and "${twin.other.id}" have the same description, so a generated title cannot tell them apart; give satisfies() a title as its second argument` };
+  }
+  const title = literal(second);
+  return title !== undefined && title.trim() !== ""
+    ? { claims: refs.claims, title }
+    : { error: ts.isArrowFunction(second) || ts.isFunctionExpression(second) ? WRAPPER_FORM : "satisfies() title must be a non-empty string literal" };
+};
+
 const isSatisfiesCall = (e: ts.Node): e is ts.CallExpression =>
   ts.isCallExpression(e) && ts.isIdentifier(e.expression) && e.expression.text === "satisfies";
 
@@ -218,32 +248,42 @@ type Ctx = {
   readonly namespaces: ReadonlyMap<string, string>;
 };
 
+const unresolved = (c: Ctx, line: number, message: string): Diagnostic => ({
+  severity: "error",
+  code: "unresolvable-declaration",
+  message: `${c.file}:${line}: ${message}`,
+  file: c.file,
+});
+
 const visitTest = (call: ts.CallExpression, c: Ctx): Found => {
   const pos = call.getStart(c.sf);
   const where = c.sf.getLineAndCharacterOfPosition(pos);
   const line = where.line + 1;
-  const titles = [...c.describes, titleOf(call.arguments[0], c)];
+  const first = call.arguments[0];
+  const declared = first !== undefined && isSatisfiesCall(first) ? satisfiesOf(first, c) : undefined;
+  const titles = [...c.describes, declared ?? titleOf(first, c)];
   const badTitle = titles.find((t): t is { readonly error: string } => "error" in t);
   const name = titles.flatMap((t) => ("title" in t ? [t.title] : [])).join(SEP);
-  const site = (declared: boolean): readonly Site[] => (badTitle === undefined ? [{ name, pos, at: `${line}:${where.character + 1}`, declared }] : []);
-  const sat = call.arguments.find(isSatisfiesCall);
-  if (sat === undefined) return { ...empty, sites: site(false) };
-  const refs = claimIdsOf(sat.arguments[0], c);
-  const bad = (message: string): Found => ({
-    declarations: [],
-    diagnostics: [{ severity: "error", code: "unresolvable-declaration", message: `${c.file}:${line}: ${message}`, file: c.file }],
-    sites: site(false),
-  });
+  const site = (isDeclared: boolean): readonly Site[] =>
+    badTitle === undefined ? [{ name, pos, at: `${line}:${where.character + 1}`, declared: isDeclared }] : [];
+  const bad = (message: string): Found => ({ declarations: [], diagnostics: [unresolved(c, line, message)], sites: site(false) });
+  if (call.arguments.slice(1).some(isSatisfiesCall)) return bad(WRAPPER_FORM);
+  if (declared === undefined) return { ...empty, sites: site(false) };
   if (badTitle !== undefined) return bad(badTitle.error);
-  if ("error" in refs) return bad(refs.error);
-  return {
-    declarations: refs.ids.map((claimId) => ({ claimId, testId: `${c.file}::${name}`, framework: FRAMEWORK, file: c.file, name, line })),
-    diagnostics: [],
-    sites: site(true),
-  };
+  const claims = "claims" in declared ? declared.claims : [];
+  return claims.length === 0
+    ? { ...empty, sites: site(false) }
+    : {
+        declarations: claims.map((claim) => ({ claimId: claim.id, testId: `${c.file}::${name}`, framework: FRAMEWORK, file: c.file, name, line })),
+        diagnostics: [],
+        sites: site(true),
+      };
 };
 
 const visit = (node: ts.Node, c: Ctx): Found => {
+  if (isSatisfiesCall(node)) {
+    return { ...empty, diagnostics: [unresolved(c, c.sf.getLineAndCharacterOfPosition(node.getStart(c.sf)).line + 1, STRAY_SATISFIES)] };
+  }
   if (ts.isCallExpression(node)) {
     const root = rootOf(node.expression);
     if (root === "test" || root === "it") return visitTest(node, c);
@@ -272,7 +312,7 @@ const rejectSharedTitles = (file: string, found: Found): AdapterDiscovery => {
     (g): Diagnostic => ({
       severity: "error",
       code: "duplicate-test-title",
-      message: `${file}: ${g.length} tests share the title "${g[0]?.name}" (at ${g.map((s) => s.at).join(", ")}); results are keyed by title, so none of them counts as evidence. Give each test a distinct title (two claims with the same description need different titles).`,
+      message: `${file}: ${g.length} tests share the title "${g[0]?.name}" (at ${g.map((s) => s.at).join(", ")}); results are keyed by title, so none of them counts as evidence. Give each test a distinct title (pass a title to satisfies() as its second argument).`,
       file,
     }),
   );

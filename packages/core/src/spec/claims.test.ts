@@ -1,6 +1,6 @@
 import { isClaimId } from "./validate.ts";
 import { describe, expect, it } from "vitest";
-import { claim, claims, claimSites, deriveClaimId, handleKey, isClaimPack, registeredClaims } from "./claims.ts";
+import { claim, claims, claimSites, deriveClaimId, handleKey, isClaimPack, registeredClaims, titleOfClaims } from "./claims.ts";
 
 describe("claim", () => {
   it("records the file that called claim(), innermost first, outside the claim itself", () => {
@@ -102,6 +102,33 @@ describe("handleKey", () => {
       handleKey("f", "a"),
     ];
     expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe("titleOfClaims", () => {
+  const d = (description: string) => ({ description });
+
+  it("is the description of a single claim, unchanged", () => {
+    expect(titleOfClaims([d("A payment succeeds")])).toBe("A payment succeeds");
+    expect(titleOfClaims([d("API calls are retried")])).toBe("API calls are retried");
+  });
+  it("joins with and, lowercasing the first letter of every description after the first", () => {
+    expect(titleOfClaims([d("A payment succeeds"), d("An order is created"), d("The cart is emptied")])).toBe(
+      "A payment succeeds and an order is created and the cart is emptied",
+    );
+  });
+  it("keeps a first word that has another capital, so acronyms are not mangled", () => {
+    expect(titleOfClaims([d("A payment succeeds"), d("API calls are retried"), d("HTTPServer starts")])).toBe(
+      "A payment succeeds and API calls are retried and HTTPServer starts",
+    );
+  });
+  it("leaves a description that does not start with a capital as it is", () => {
+    expect(titleOfClaims([d("A payment succeeds"), d("3 retries happen"), d("iOS builds pass")])).toBe(
+      "A payment succeeds and 3 retries happen and iOS builds pass",
+    );
+  });
+  it("lowercases a single capital letter word", () => {
+    expect(titleOfClaims([d("It works"), d("A is the default")])).toBe("It works and a is the default");
   });
 });
 

@@ -1,23 +1,5 @@
 import { Either, left, right } from "ok-fp";
-import { isClaimId, type Claim } from "@goldn/core";
-
-type TaskLike = { readonly meta?: Record<string, unknown> };
-type CtxLike = { readonly task?: TaskLike };
-
-/** Pure: all problems with a claim id list, as one Either. */
-export const validateIds = (ids: readonly string[]): Either<string, readonly string[]> => {
-  const problems = [
-    ...(ids.length === 0 ? ["no claim ids given"] : []),
-    ...ids.filter((id) => !isClaimId(id)).map((id) => `malformed claim id ${JSON.stringify(id)}`),
-    ...ids
-      .filter((id, i) => ids.indexOf(id) !== i)
-      .filter((id, i, dups) => dups.indexOf(id) === i)
-      .map((id) => `duplicate claim id ${JSON.stringify(id)}`),
-  ];
-  return problems.length === 0
-    ? right<readonly string[], string>(ids)
-    : left<string, readonly string[]>(`satisfies(): ${problems.join("; ")}`);
-};
+import { isClaimId, titleOfClaims, type Claim } from "@goldn/core";
 
 const isHandle = (r: unknown): r is Claim =>
   typeof r === "object" && r !== null && "id" in r && typeof r.id === "string";
@@ -25,43 +7,45 @@ const isHandle = (r: unknown): r is Claim =>
 const describeRef = (r: unknown): string =>
   `claim reference must be a claim handle, got ${typeof r === "string" ? `string ${JSON.stringify(r)}` : r === null ? "null" : typeof r}`;
 
-/** Pure: validates claim references; non-handles and id problems reported together. */
-const validateRefs = (refs: readonly unknown[]): Either<string, readonly string[]> => {
-  const nonHandles = refs.filter((r) => !isHandle(r)).map(describeRef);
-  return validateIds(refs.filter(isHandle).map((h) => h.id)).match(
-    (message) =>
-      left<string, readonly string[]>(
-        nonHandles.length === 0 ? message : `satisfies(): ${[...nonHandles, message.slice("satisfies(): ".length)].join("; ")}`,
-      ),
-    (ids) =>
-      nonHandles.length === 0
-        ? right<readonly string[], string>(ids)
-        : left<string, readonly string[]>(`satisfies(): ${nonHandles.join("; ")}`),
-  );
+const describeTitle = (title: unknown): string =>
+  typeof title === "function"
+    ? "satisfies() returns the test title and does not wrap a test function; write it(satisfies(claim), fn)"
+    : `title must be a non-empty string, got ${typeof title === "string" ? "an empty string" : typeof title}`;
+
+/** Pure: every problem with the arguments of `satisfies`, claim references first, then the title. */
+const problemsOf = (refs: readonly unknown[], title: unknown): readonly string[] => {
+  const ids = refs.filter(isHandle).map((h) => h.id);
+  return [
+    ...(refs.length === 0 ? ["no claim ids given"] : []),
+    ...refs.filter((r) => !isHandle(r)).map(describeRef),
+    ...ids.filter((id) => !isClaimId(id)).map((id) => `malformed claim id ${JSON.stringify(id)}`),
+    ...ids
+      .filter((id, i) => ids.indexOf(id) !== i)
+      .filter((id, i, dups) => dups.indexOf(id) === i)
+      .map((id) => `duplicate claim id ${JSON.stringify(id)}`),
+    ...(title === undefined || (typeof title === "string" && title.trim() !== "") ? [] : [describeTitle(title)]),
+  ];
 };
 
-const publish = (ctx: unknown, claims: readonly string[]): void => {
-  const task = (ctx as CtxLike | null | undefined)?.task;
-  if (task?.meta !== undefined) task.meta.goldn = { claims };
+const validate = (refs: readonly unknown[], title: unknown): Either<string, readonly Claim[]> => {
+  const problems = problemsOf(refs, title);
+  return problems.length === 0
+    ? right<readonly Claim[], string>(refs as readonly Claim[])
+    : left<string, readonly Claim[]>(`satisfies(): ${problems.join("; ")}`);
 };
 
 /**
- * Declares that a test is responsible for the claims.
- * Declaration only: nothing here marks a claim as passed.
+ * The title of a test that is responsible for the claims: `it(satisfies(claim), () => { … })`. Without `title` it is
+ * generated from the claim descriptions (`titleOfClaims`); a given `title` is used as written.
+ * Declaration only: nothing here marks a claim as passed. Goldn finds the declaration in the source, and the test's
+ * result is matched to it by that title.
  */
-export const satisfies = <C>(
-  claimRefs: Claim | readonly Claim[],
-  fn: (ctx: C) => unknown,
-): ((ctx: C) => Promise<unknown>) => {
+export const satisfies = (claimRefs: Claim | readonly Claim[], title?: string): string => {
   const refs: readonly unknown[] = Array.isArray(claimRefs) ? claimRefs : [claimRefs];
-  const claims = validateRefs(refs).match(
+  return validate(refs, title).match(
     (message) => {
       throw new Error(message);
     },
-    (ids) => ids,
+    (claims) => title ?? titleOfClaims(claims),
   );
-  return async (ctx: C) => {
-    publish(ctx, claims);
-    return await fn(ctx);
-  };
 };

@@ -58,8 +58,8 @@ export type ExecutionResult = {
   readonly durationMs: number;
   readonly error?: string;
   /**
-   * Claim ids the test body actually passed to `satisfies` at runtime (cross-check of the static
-   * declaration). Absent when the runner could not report it.
+   * Claim ids the test reported at run time, as a cross-check of the static declaration. Adapters that can report
+   * them set it; the Vitest reporter does not. Absent when the runner could not report it.
    */
   readonly claimIds?: readonly ClaimId[];
 };

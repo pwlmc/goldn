@@ -4,13 +4,12 @@ import type { CaseLike } from "./reporter.ts";
 
 const mk = (
   state: string,
-  extra: { errors?: { message?: string }[]; claims?: unknown; duration?: number } = {},
+  extra: { errors?: { message?: string }[]; duration?: number } = {},
 ): CaseLike => ({
   fullName: "suite > case",
   module: { moduleId: "/proj/src/a/b.test.ts" },
   result: () => ({ state, ...(extra.errors ? { errors: extra.errors } : {}) }),
   diagnostic: () => (extra.duration === undefined ? undefined : { duration: extra.duration }),
-  meta: () => (extra.claims === undefined ? {} : { goldn: { claims: extra.claims } }),
 });
 const of = testResultOf("/proj");
 
@@ -31,10 +30,6 @@ describe("testResultOf", () => {
     const errors = [{ message: "boom" }, { message: "later" }];
     expect(of(mk("failed", { errors })).error).toBe("boom");
     expect(of(mk("passed", { errors })).error).toBeUndefined();
-  });
-  it("includes claimIds only when present", () => {
-    expect(of(mk("passed", { claims: ["a.b"] })).claimIds).toEqual(["a.b"]);
-    expect("claimIds" in of(mk("passed"))).toBe(false);
   });
 });
 
