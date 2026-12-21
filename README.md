@@ -12,7 +12,14 @@ Oracle-Driven Development for the AI era.
 
 <br />
 
-[Installation](#installation) | [Guide](#guide) | [Claims API](#claims-api) | [Adapters](#adapters) | [Skill](#skill) | [License](#license)
+<p align="center">
+  <a href="#installation">Installation</a> |
+  <a href="#guide">Guide</a> |
+  <a href="#claims-api">Claims API</a> |
+  <a href="#adapters">Adapters</a> |
+  <a href="#skill">Skill</a> |
+  <a href="#license">License</a>
+</p>
 
 ## Idea
 
