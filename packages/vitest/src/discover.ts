@@ -55,6 +55,23 @@ const importedNames = (sf: ts.SourceFile): ReadonlyMap<string, NamedImport> =>
     }),
   );
 
+/** Local name -> module specifier for value namespace imports (`import * as ns`) from relative modules. */
+const namespaceImports = (sf: ts.SourceFile): ReadonlyMap<string, string> =>
+  new Map(
+    sf.statements.filter(ts.isImportDeclaration).flatMap((d): readonly (readonly [string, string])[] => {
+      const clause = d.importClause;
+      const b = clause?.namedBindings;
+      return clause !== undefined &&
+        !clause.isTypeOnly &&
+        b !== undefined &&
+        ts.isNamespaceImport(b) &&
+        ts.isStringLiteral(d.moduleSpecifier) &&
+        /^\.\.?\//.test(d.moduleSpecifier.text)
+        ? [[b.name.text, d.moduleSpecifier.text]]
+        : [];
+    }),
+  );
+
 /** Candidate handle keys for an import, relative to the importing file's directory. */
 const handleKeys = (file: string, imp: NamedImport): readonly string[] => {
   const resolved = posix.normalize(posix.join(posix.dirname(file), imp.module));
@@ -117,19 +134,32 @@ const isShadowed = (id: ts.Identifier): boolean => {
 
 type Ref = { readonly claim: Claim } | { readonly error: string };
 
-/** Claim of an imported handle identifier. */
+const lookup = (c: Ctx, imp: NamedImport, label: string): Ref => {
+  if (imp.name === "default") return { error: `"${label}" is a default export; claim handles must be named exports` };
+  const claim = handleKeys(c.file, imp).map((k) => c.handles.get(k)).find((v) => v !== undefined);
+  return claim === undefined ? { error: `"${label}" imported from "${imp.module}" is not a known claim handle` } : { claim };
+};
+
+/** Claim of an imported handle: a named import (`handle`) or a member of a namespace import (`ns.handle`). */
 const refOf = (e: ts.Expression, c: Ctx): Ref => {
   if (literal(e) !== undefined) return { error: "claim references must be imported claim handles, not string ids" };
+  if (ts.isPropertyAccessExpression(e) && ts.isIdentifier(e.expression)) {
+    const module = c.namespaces.get(e.expression.text);
+    if (module !== undefined) {
+      return isShadowed(e.expression)
+        ? { error: `claim handle namespace "${e.expression.text}" is shadowed by a local declaration` }
+        : lookup(c, { module, name: e.name.text }, `${e.expression.text}.${e.name.text}`);
+    }
+  }
   if (!ts.isIdentifier(e)) return { error: "claim reference must be an imported claim handle or an array of those" };
   if (isShadowed(e)) return { error: `claim handle "${e.text}" is shadowed by a local declaration` };
-  const imp = c.imports.get(e.text);
-  if (imp === undefined) {
-    return { error: `claim handle "${e.text}" must be a named import from a relative claims module (local, namespace, default, re-exported and package imports are not supported)` };
+  if (c.namespaces.has(e.text)) {
+    return { error: `"${e.text}" is a namespace import, not a claim handle; reference one of its exports as ${e.text}.<name>` };
   }
-  const claim = handleKeys(c.file, imp).map((k) => c.handles.get(k)).find((v) => v !== undefined);
-  return claim === undefined
-    ? { error: `"${e.text}" imported from "${imp.module}" is not a known claim handle` }
-    : { claim };
+  const imp = c.imports.get(e.text);
+  return imp === undefined
+    ? { error: `claim handle "${e.text}" must be a named import or a member of a namespace import (\`ns.handle\`) from a relative claims module (local, default, re-exported and package imports are not supported)` }
+    : lookup(c, imp, e.text);
 };
 
 /** Claim ids from a reference or array of references, or the first error. */
@@ -162,6 +192,7 @@ type Ctx = {
   readonly describes: readonly Title[];
   readonly handles: Handles;
   readonly imports: ReadonlyMap<string, NamedImport>;
+  readonly namespaces: ReadonlyMap<string, string>;
 };
 
 const visitTest = (call: ts.CallExpression, c: Ctx): Found => {
@@ -231,7 +262,7 @@ const rejectSharedTitles = (file: string, found: Found): AdapterDiscovery => {
 /** Pure: static discovery over one file's text. `file` is the posix relative path. */
 export const discoverInSource = (file: string, text: string, handles: Handles): AdapterDiscovery => {
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, /\.(tsx|jsx)$/.test(file) ? ts.ScriptKind.TSX : undefined);
-  return rejectSharedTitles(file, visit(sf, { file, sf, describes: [], handles, imports: importedNames(sf) }));
+  return rejectSharedTitles(file, visit(sf, { file, sf, describes: [], handles, imports: importedNames(sf), namespaces: namespaceImports(sf) }));
 };
 
 const walk = async (dir: string): Promise<readonly string[]> => {

@@ -145,7 +145,7 @@ describe("discoverInSource", () => {
     expect(r.diagnostics[0]?.message).toMatch(/shadowed/);
   });
 
-  it("rejects local declarations, namespace and default imports, and bare packages", () => {
+  it("rejects local declarations, default imports, and bare packages", () => {
     const r = diag([
       `const other = "a.b";`,
       `it("a", satisfies(other, () => {}));`,
@@ -153,7 +153,6 @@ describe("discoverInSource", () => {
     expect(r.declarations).toEqual([]);
     expect(r.diagnostics).toHaveLength(1);
     for (const head of [
-      `import * as ns from "./x.claim.ts";`,
       `import other from "./x.claim.ts";`,
       `import { other } from "claims-pkg";`,
       `import type { other } from "./x.claim.ts";`,
@@ -162,9 +161,6 @@ describe("discoverInSource", () => {
       expect(q.declarations).toEqual([]);
       expect(q.diagnostics).toHaveLength(1);
     }
-    const ns = diag([`import * as ns from "./x.claim.ts";`, `it("a", satisfies(ns.other, () => {}));`]);
-    expect(ns.declarations).toEqual([]);
-    expect(ns.diagnostics).toHaveLength(1);
   });
 
   describe("titles taken from a claim description", () => {
@@ -212,7 +208,7 @@ describe("discoverInSource", () => {
       ["a shadowed handle", [imp, `describe("d", (other) => { it(other.description, satisfies(other, () => {})); });`], /shadowed/],
       ["a local object", [imp, `const x = { description: "t" };`, `it(x.description, satisfies(other, () => {}));`], /named import/],
       ["an unknown handle", [imp, `import { missing } from "./x.claim.ts";`, `it(missing.description, satisfies(other, () => {}));`], /not a known claim handle/],
-      ["a namespace import", [imp, `import * as ns from "./x.claim.ts";`, `it(ns.other.description, satisfies(other, () => {}));`], /imported claim handle/],
+      ["a namespace member that is not a claim handle", [imp, `import * as ns from "./x.claim.ts";`, `it(ns.missing.description, satisfies(other, () => {}));`], /not a known claim handle/],
       ["another property", [imp, `it(other.id, satisfies(other, () => {}));`], /string literal or the `description`/],
       ["a describe title that does not resolve", [imp, `import { nope } from "./z.claim.ts";`, `describe(nope.description, () => { it("b", satisfies(other, () => {})); });`], /named import|not a known claim handle/],
     ])("rejects %s", (_name, lines, message) => {
@@ -220,6 +216,84 @@ describe("discoverInSource", () => {
       expect(r.declarations).toEqual([]);
       expect(r.diagnostics).toHaveLength(1);
       expect(r.diagnostics[0]?.message).toMatch(message);
+    });
+  });
+
+  describe("namespace imports", () => {
+    const head = `import * as c from "./x.claim.ts";`;
+    const run = (lines: readonly string[], file = "x.test.ts", imports = head) =>
+      discoverInSource(file, src([imports, ...lines]), handles);
+
+    it("resolves a member as a claim reference and as a title", () => {
+      const r = run([`it(c.other.description, satisfies(c.other, () => {}));`]);
+      expect(r.diagnostics).toEqual([]);
+      expect(r.declarations).toEqual([
+        { claimId: "a.other", testId: "x.test.ts::Something else holds", framework: "vitest", file: "x.test.ts", name: "Something else holds", line: 2 },
+      ]);
+    });
+
+    it("accepts members in an array, next to named imports", () => {
+      const r = run(
+        [`it("t", satisfies([c.other, c.successfulPayment, o], () => {}));`],
+        "x.test.ts",
+        `${head}\nimport { other as o } from "./y.claim.ts";`,
+      );
+      expect(r.diagnostics).toEqual([]);
+      expect(r.declarations.map((d) => d.claimId)).toEqual(["a.other", "checkout.successful-payment", "b.other"]);
+    });
+
+    it("keeps same-named exports of different modules apart", () => {
+      const r = run(
+        [`it("one", satisfies(a.other, () => {}));`, `it("two", satisfies(b.other, () => {}));`],
+        "x.test.ts",
+        `import * as a from "./x.claim.ts";\nimport * as b from "./y.claim.ts";`,
+      );
+      expect(r.declarations.map((d) => [d.name, d.claimId])).toEqual([
+        ["one", "a.other"],
+        ["two", "b.other"],
+      ]);
+    });
+
+    it("resolves the module relative to the test file", () => {
+      const r = run([`it("t", satisfies(c.other, () => {}));`], "a/x.test.ts", `import * as c from "../x.claim.ts";`);
+      expect(r.diagnostics).toEqual([]);
+      expect(r.declarations.map((d) => d.claimId)).toEqual(["a.other"]);
+    });
+
+    it.each([
+      ["a member the module does not export", [`it("a", satisfies(c.missing, () => {}));`], /"c\.missing" imported from "\.\/x\.claim\.ts" is not a known claim handle/],
+      ["the namespace itself", [`it("a", satisfies(c, () => {}));`], /namespace import, not a claim handle/],
+      ["the namespace's description as a title", [`it(c.description, satisfies(c.other, () => {}));`], /namespace import, not a claim handle/],
+      ["a nested member", [`it("a", satisfies(c.other.id, () => {}));`], /imported claim handle or an array/],
+      ["an element access", [`it("a", satisfies(c["other"], () => {}));`], /imported claim handle or an array/],
+      ["a namespace shadowed by a parameter", [`describe("d", (c) => { it("a", satisfies(c.other, () => {})); });`], /shadowed/],
+    ])("rejects %s", (_name, lines, message) => {
+      const r = run(lines);
+      expect(r.declarations).toEqual([]);
+      expect(r.diagnostics).toHaveLength(1);
+      expect(r.diagnostics[0]?.message).toMatch(message);
+    });
+
+    it.each([
+      ["a package", `import * as c from "claims-pkg";`],
+      ["a type-only import", `import type * as c from "./x.claim.ts";`],
+    ])("rejects a namespace from %s", (_name, imports) => {
+      const r = run([`it("a", satisfies(c.other, () => {}));`], "x.test.ts", imports);
+      expect(r.declarations).toEqual([]);
+      expect(r.diagnostics).toHaveLength(1);
+    });
+
+    it("rejects a default export even when it is a registered claim, as a member or as `default as`", () => {
+      const withDefault: ReadonlyMap<string, Claim> = new Map([...handles, ["x.claim.ts#default", claim("d.default", "A default claim")]]);
+      for (const [imports, ref] of [
+        [head, "c.default"],
+        [`import { default as d } from "./x.claim.ts";`, "d"],
+      ] as const) {
+        const r = discoverInSource("x.test.ts", src([imports, `it("a", satisfies(${ref}, () => {}));`]), withDefault);
+        expect(r.declarations).toEqual([]);
+        expect(r.diagnostics).toHaveLength(1);
+        expect(r.diagnostics[0]?.message).toMatch(/default export/);
+      }
     });
   });
 

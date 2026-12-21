@@ -42,8 +42,8 @@ export const invalidRange = claim("clamp throws `RangeError` when `min` is great
 Rules:
 - `description` (first argument): one observable behavior, falsifiable by a test. Behavior, not implementation. No claims about private helpers or call order unless observable.
 - Claim id: optional `id`; defaults to `deriveClaimId(description)` (lowercase words joined by `-`, max 80 chars). Rewording the description changes a derived id, so set an explicit `id` when the claim is referenced from CI, `--claim` or history, or likely to be reworded. Ids are the link; changing one breaks traceability. Explicit ids and derived slugs follow the id format: dot-separated lowercase kebab-case segments (`^[a-z][a-z0-9]*(-[a-z0-9]+)*(\.…)*$`); explicit ids are prefixed by the file/feature.
-- Claims register when the file is loaded; `export` a claim to use it as a handle in tests (`satisfies(belowMin, fn)`). Handles must be imported by name from the claims file; string ids are not accepted by `satisfies`. Keep it short enough to read in one sitting.
-- Tests must import claim handles by name from a relative claims module (`import { x } from "./m.claim.ts"`); namespace, default, re-exported, local or shadowed references are rejected by static discovery.
+- Claims register when the file is loaded; `export` a claim to use it as a handle in tests (`satisfies(belowMin, fn)`). String ids are not accepted by `satisfies`. Keep it short enough to read in one sitting.
+- Tests must import claim handles by name from a relative claims module (`import { x } from "./m.claim.ts"`), or use members of a namespace import of one (`import * as m from "./m.claim.ts"`, then `m.x`); default, re-exported, local or shadowed references are rejected by static discovery.
 
 ## Linking tests
 
