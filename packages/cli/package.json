@@ -1,6 +1,6 @@
 {
   "name": "@goldn/cli",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Specification system and evidence collector: declare claims, link tests to them, report evidence.",
   "license": "MIT",
   "type": "module",
@@ -35,8 +35,8 @@
     "directory": "packages/cli"
   },
   "dependencies": {
-    "@goldn/core": "^0.2.0",
-    "@goldn/vitest": "^0.2.0",
+    "@goldn/core": "^0.3.0",
+    "@goldn/vitest": "^0.3.0",
     "ok-fp": "^0.9.0",
     "yargs": "^18.2.1"
   }

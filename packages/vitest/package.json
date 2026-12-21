@@ -1,6 +1,6 @@
 {
   "name": "@goldn/vitest",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Vitest adapter for goldn: static discovery of satisfies() declarations and a results reporter.",
   "license": "MIT",
   "type": "module",
@@ -37,7 +37,7 @@
   },
   "dependencies": {
     "ok-fp": "^0.9.0",
-    "@goldn/core": "^0.2.0",
+    "@goldn/core": "^0.3.0",
     "typescript": "^5.9.3"
   },
   "peerDependencies": {
