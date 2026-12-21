@@ -10,7 +10,20 @@ npm install @goldn/core
 
 ## Writing claims
 
-A claims file (`*.claim.ts`) uses these exports. The claim API is also available without the engine from `@goldn/core/spec`.
+A claims file (`*.claim.ts`) uses these exports. The claim API is also available without the engine from `@goldn/core/spec`. For a walk-through with an example project, see the [Guide](https://github.com/pwlmc/goldn#guide).
+
+```ts
+import { claim, claims } from "@goldn/core";
+
+// A group of claims: the ids are `checkout.successful-payment` and `checkout.failed-payment`.
+export const checkout = claims("checkout", {
+  successfulPayment: "An approved payment marks the order as paid",
+  failedPayment: "A declined payment marks the order as failed",
+});
+
+// One claim with an id that you choose.
+export const startup = claim("The app starts without errors", { id: "app.startup" });
+```
 
 | Export                         | Description                                                                                                                                                 |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -19,7 +32,15 @@ A claims file (`*.claim.ts`) uses these exports. The claim API is also available
 | `deriveClaimId(description)`   | Slug of the description: lowercase words joined by `-`, max 80 chars, `claim-` prefix if it does not start with a letter.                                   |
 | `isClaimId(s)`                 | Whether `s` is a claim id: dot-separated lowercase kebab-case segments, for example `checkout.successful-payment`.                                           |
 
-A claim can be exported by name or as the default export (`export default claims(…)`, `export default claim(…)`).
+### Claim ids
+
+- `claims(name, descriptions)` builds each id from the group name and the key. For example, the key `successfulPayment` becomes `successful-payment`, and `HTTPServer` becomes `http-server`. If you reword a description, the id does not change.
+- `claim(description)` derives the id from the description. If you reword the description, you get a new id. Pass `{ id }` to keep the id stable.
+- goldn reports a duplicate id, or a name or key that makes an invalid id, as a diagnostic.
+
+### Exports
+
+Export a claim or a group by name, or as the default export (`export default claims(…)`, `export default claim(…)`).
 
 ## Claim tooling
 
