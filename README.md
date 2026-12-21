@@ -65,11 +65,11 @@ The [Guide](#guide) explains claims, tests and reports in more detail.
 
 ## Guide
 
-This guide follows the example project in [`examples/checkout`](examples/checkout). Every option of the `goldn` command is in the [`@goldn/cli` README](packages/cli/README.md).
+This guide follows the example project in [`examples/checkout`](examples/checkout). Every option of the `goldn` command is in [`@goldn/cli`](packages/cli/README.md).
 
 ### Writing claims
 
-A claims file states what must be true. This is `examples/checkout/src/checkout.claim.ts`:
+A claims file states what must be true. This is [`examples/checkout/src/checkout.claim.ts`](examples/checkout/src/checkout.claim.ts):
 
 ```ts
 import { claims } from "@goldn/core";
@@ -86,13 +86,13 @@ export const checkout = claims("checkout", {
 
 For a single claim, use `claim(description, { id? })`. Without `id`, goldn derives the id from the description.
 
-The full claims API is in the [`@goldn/core` README](packages/core/README.md#writing-claims).
+The full claims API is in [`@goldn/core`](packages/core/README.md#writing-claims).
 
 ### Satisfying claims
 
 In your tests, declare which tests satisfy which claims. How you do this depends on your test framework (see [Adapters](#adapters)).
 
-This example is a Vitest test. It uses `satisfies` from `@goldn/vitest`:
+This example is the Vitest test [`examples/checkout/src/checkout.test.ts`](examples/checkout/src/checkout.test.ts). It uses `satisfies` from [`@goldn/vitest`](packages/vitest/README.md):
 
 ```ts
 import { describe, expect, it } from "vitest";
@@ -133,9 +133,9 @@ goldn coverage (static analysis: no tests were run)
     Duration  89ms
 ```
 
-In this example, `checkout.refund` is uncovered because no test satisfies it. The skipped test still covers `checkout.total-formatting`, because `goldn coverage` reads your test files and does not run them.
+In this example, `checkout.refund` is uncovered because no test satisfies it. The skipped test still covers `checkout.total-formatting`, because `goldn coverage` reads your test files and does not run them. It only shows that tests exist.
 
-`goldn coverage` does not run your tests. It only shows that tests exist. For evidence, run your tests first, then run `goldn evidence`.
+For evidence, run your tests first, then run `goldn evidence`.
 
 ### Evidence
 
