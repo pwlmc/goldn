@@ -1,6 +1,6 @@
 # Manual installation
 
-This document lists every step to set up goldn in a project by hand. The recommended setup uses the goldn skill and your own agent (see [Installation](../README.md#installation)). Use these steps if you do not use an agent.
+This document lists every step to set up goldn in a project by hand. The recommended setup uses the goldn skill and your own agent (see [Quick start](../README.md#quick-start)). Use these steps if you do not use an agent.
 
 ## 1. Install the packages
 
@@ -40,9 +40,11 @@ The command reads your claims files and test files. It does not run any test. A 
 
 Create a claims file (`*.claim.ts`) next to the code that it describes. Then declare in your tests which claims each test satisfies. The [Guide](guide.md) explains both steps with an example.
 
-## 6. Run the tests in CI
+## 6. Run the tests in CI (optional)
 
-Run your tests with the goldn reporters in every CI job. When all jobs finish, run `goldn evidence` on the results files. For a GitHub Actions example, see [CI](../packages/vitest/README.md#ci).
+Run your tests with the goldn reporters in every CI job. When all jobs finish, run `goldn evidence` on the results files. See [CI](ci.md) for the details and a GitHub Actions example.
+
+This step is optional. You can also run your tests and `goldn evidence` on your own machine.
 
 ## 7. Install the skill (optional)
 

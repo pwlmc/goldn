@@ -22,7 +22,29 @@ export default defineConfig({
 });
 ```
 
-By default the file is `goldn-results/vitest-<pid>.json` under the Vitest root. Set `outputFile` to choose another path. For one file per CI job, see [CI](#ci).
+By default the file is `goldn-results/vitest-<pid>.json` under the Vitest root. Set `outputFile` to choose another path.
+
+### One results file per CI job
+
+The default file name contains a pid. A pid is unique only on one machine. Use the default for parallel processes on one host. For separate CI jobs, name the output file after something unique to each job or shard. Use a shard index, a job id or a matrix key. Then artifacts from different jobs never overwrite each other:
+
+```ts
+// vitest.config.ts
+import { defineConfig } from "vitest/config";
+
+const shard = process.env.GOLDN_SHARD ?? "local"; // set per CI job, e.g. the matrix key
+
+export default defineConfig({
+  test: {
+    reporters: [
+      "default",
+      ["@goldn/vitest/reporter", { outputFile: `goldn-results/${shard}.json` }],
+    ],
+  },
+});
+```
+
+For the workflow that collects the files, see [CI](https://github.com/pwlmc/goldn/blob/main/docs/ci.md).
 
 ## Link a test to a claim
 
@@ -48,64 +70,6 @@ describe("checkout", () => {
 The modifiers `it.only`, `it.skip` and `it.todo` work as usual, and so does `test(...)`.
 
 > **Note:** `it.each`, `test.each`, `it.for` and `test.for` are not supported yet. A row has no identity of its own in the results, so goldn cannot tell whether every row ran. `satisfies()` in these calls is an error.
-
-## CI
-
-Configure Vitest with the goldn reporter. Name the output file after something unique to each CI job or shard (a shard index, a job id or a matrix key). Then artifacts from different jobs never overwrite each other:
-
-```ts
-// vitest.config.ts
-import { defineConfig } from "vitest/config";
-
-const shard = process.env.GOLDN_SHARD ?? "local"; // set per CI job, e.g. the matrix key
-
-export default defineConfig({
-  test: {
-    reporters: [
-      "default",
-      ["@goldn/vitest/reporter", { outputFile: `goldn-results/${shard}.json` }],
-    ],
-  },
-});
-```
-
-Without `outputFile`, the reporter writes `goldn-results/vitest-<pid>.json` under the Vitest project root. A pid is unique only on one machine. Use the default for parallel processes on one host. Set `outputFile` for separate CI jobs.
-
-GitHub Actions example: test shards upload their results. A final job downloads them and runs `goldn evidence`.
-
-```yaml
-test:
-  strategy:
-    matrix:
-      shard: [1, 2, 3]
-  runs-on: ubuntu-latest
-  steps:
-    - uses: actions/checkout@v4
-    - run: npm ci
-    - run: npx vitest run --shard=${{ matrix.shard }}/3
-      env:
-        GOLDN_SHARD: shard-${{ matrix.shard }}
-      continue-on-error: true # goldn evidence decides the outcome from the results
-    - uses: actions/upload-artifact@v4
-      with:
-        name: goldn-results-${{ matrix.shard }}
-        path: goldn-results/
-
-report:
-  needs: test
-  if: always()
-  runs-on: ubuntu-latest
-  steps:
-    - uses: actions/checkout@v4
-    - run: npm ci
-    - uses: actions/download-artifact@v4
-      with:
-        pattern: goldn-results-*
-        path: goldn-results # one subdirectory per artifact
-    - run: npx goldn evidence goldn-results
-```
-
-`goldn evidence` scans directories recursively, so per-shard subdirectories work as they are. goldn merges the results of one test that appear in several files (retries, duplicates across shards). Any failure wins, otherwise any pass, otherwise the skip.
 
 ## Static discovery
 

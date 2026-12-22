@@ -1,6 +1,6 @@
 # Guide
 
-This guide follows the example project in [`examples/checkout`](../examples/checkout). To set up your own project first, see [Installation](../README.md#installation). Every option of the `goldn` command is in [`@goldn/cli`](../packages/cli/README.md).
+This guide follows the example project in [`examples/checkout`](../examples/checkout). To set up your own project first, see [Quick start](../README.md#quick-start). Every option of the `goldn` command is in [`@goldn/cli`](../packages/cli/README.md).
 
 ## Writing claims
 
@@ -129,4 +129,4 @@ goldn evidence
     Duration  82ms
 ```
 
-Unlike `goldn coverage`, `goldn evidence` uses the results of your test runs. It sets each claim to `passed`, `failed` or `inconclusive`. Without results, claims that have tests stay `declared`, and claims without tests stay `uncovered`. For the meaning of each status, see [Statuses](../packages/core/README.md#statuses). To collect results from parallel CI jobs, see [CI](../packages/vitest/README.md#ci).
+Unlike `goldn coverage`, `goldn evidence` uses the results of your test runs. It sets each claim to `passed`, `failed` or `inconclusive`. Without results, claims that have tests stay `declared`, and claims without tests stay `uncovered`. For the meaning of each status, see [Statuses](../packages/core/README.md#statuses). To collect results from parallel CI jobs, see [CI](ci.md).

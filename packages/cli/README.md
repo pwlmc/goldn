@@ -9,7 +9,7 @@ npm install @goldn/vitest            # a framework adapter (currently Vitest)
 
 goldn requires Node `^22.18.0 || ^24.0.0 || >=26.0.0`, because it loads your `*.claim.ts` files with the TypeScript support built into Node.
 
-See the [Guide](https://github.com/pwlmc/goldn#guide) for a walk-through of the workflow.
+See the [Guide](https://github.com/pwlmc/goldn/blob/main/docs/guide.md) for a walk-through of the workflow.
 
 ## Commands
 
@@ -25,7 +25,7 @@ goldn --help
 
 goldn finds claims in `**/*.claim.{ts,mts,js,mjs}` and tests in `**/*.{test,spec}.*`.
 
-For what each claim status means, see [Statuses](https://github.com/pwlmc/goldn/tree/main/packages/core#statuses). To run `goldn evidence` over parallel CI jobs, see [CI](https://github.com/pwlmc/goldn/tree/main/packages/vitest#ci).
+For what each claim status means, see [Statuses](https://github.com/pwlmc/goldn/tree/main/packages/core#statuses). To run `goldn evidence` over parallel CI jobs, see [CI](https://github.com/pwlmc/goldn/blob/main/docs/ci.md).
 
 The [`@goldn/core`](https://github.com/pwlmc/goldn/tree/main/packages/core#readme) README documents the `Adapter` type.
 
