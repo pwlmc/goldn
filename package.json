@@ -12,11 +12,13 @@
   "scripts": {
     "build": "npm run build -w @goldn/core && npm run build -w @goldn/vitest && npm run build -w @goldn/cli && npm rebuild @goldn/cli",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "oxlint",
     "test": "vitest run"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/yargs": "^17.0.35",
+    "oxlint": "^1.99.0",
     "tsdown": "^0.23.11",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"

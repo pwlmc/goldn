@@ -26,9 +26,8 @@ const defaultIo: Io = {
   color: process.stdout.isTTY === true && process.env.NO_COLOR === undefined,
 };
 
-const toSelection = (cmd: CoverageCommand | EvidenceCommand): Selection => ({
-  ...(cmd.claims.length > 0 ? { claimIds: cmd.claims } : {}),
-});
+const toSelection = (cmd: CoverageCommand | EvidenceCommand): Selection =>
+  cmd.claims.length > 0 ? { claimIds: cmd.claims } : {};
 
 const hasError = (report: Report): boolean => report.diagnostics.some((d) => d.severity === "error");
 

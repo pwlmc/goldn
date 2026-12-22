@@ -24,6 +24,7 @@
   },
   "scripts": {
     "build": "tsdown",
+    "lint": "oxlint",
     "prepublishOnly": "npm run build --prefix ../..",
     "prepack": "node -e \"require('node:fs').copyFileSync('../../LICENSE', 'LICENSE')\""
   },
