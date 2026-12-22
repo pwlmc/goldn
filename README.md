@@ -23,8 +23,7 @@ Oracle-Driven Development for the AI era.
 
 Let agents write your code and tests, while keeping everything auditable by humans.
 
-goldn is a specification system and evidence analyzer. A claims file (`*.claim.ts`) is
-the oracle: it states what must be true.
+goldn is a specification system and evidence analyzer. A claims file (`*.claim.ts`) is the oracle: it states what must be true.
 
 ```
 Claims ──(evidence)──> Tests ──(coverage)──> Code
@@ -33,9 +32,7 @@ Claims ──(evidence)──> Tests ──(coverage)──> Code
 - You own the claims (requirements, written in TypeScript close to the code).
 - Agents generate tests and code. You commit both, but the claims are the source of truth.
 
-goldn does not run tests: your CI runs them, possibly in many parallel processes or shards.
-A reporter in each process writes a results file, and goldn analyzes those files and reports
-how much evidence supports each claim.
+goldn does not run tests: your CI runs them, possibly in many parallel processes or shards. A reporter in each process writes a results file, and goldn analyzes those files and reports how much evidence supports each claim.
 
 ## Installation
 
@@ -45,9 +42,7 @@ Install the goldn skill for your agents with the [skills](https://github.com/ver
 npx skills add pwlmc/goldn
 ```
 
-Ask your agent to configure the project for goldn:
-
-> Use goldn to configure this project.
+Ask your agent to configure the project for goldn: `Use goldn to configure this project.`
 
 The agent installs the packages and adds the goldn reporter to your test runner. To do this yourself, install the packages and add the reporter (for Vitest, see [Write results files](packages/vitest/README.md#write-results-files)):
 
@@ -58,8 +53,8 @@ npm install @goldn/vitest            # the Vitest adapter
 
 After the agent configures the project, write your first claims. Ask your agent:
 
-- For existing code with tests: "use goldn to write the claims for `src/magic.ts`".
-- For new code: "use goldn: write the claims for X first, then tests, then implementation".
+- For existing code with tests: `use goldn: reverse ODD, write the claims for src/magic.ts`.
+- For new code: `use goldn: write the claims for X first, then tests, then implementation`.
 
 The [Guide](#guide) explains claims, tests and reports in more detail.
 
@@ -93,21 +88,22 @@ export const checkoutClaims = {
 };
 ```
 
-A scope can contain other scopes. Each level adds one part to the id:
+Each claim in the `checkout` scope has an id that starts with `checkout.`. You can nest scopes further. The id of the `retryPayment` claim below starts with `checkout.payments.`:
 
 ```ts
+const checkout = describe("Checkout");
 const payments = checkout.describe("Payments");
+
+export const paymentsClaims = {
+  retryPayment: payments.should("retry the payment").when("the payment fails"),
+};
 ```
-
-The ids in `payments` start with `checkout.payments.`.
-
-`should` takes no `id`. The id comes from the text, so a change in the wording changes the id. To keep an id stable, or for a claim that does not fit this form, use `scope.claim(description, { id? })`. It takes free text and adds no subject. Outside a scope, use `claim(description, { id? })`.
 
 The full claims API is in [`@goldn/core`](packages/core/README.md#writing-claims).
 
 ### Satisfying claims
 
-In your tests, declare which tests satisfy which claims. How you do this depends on your test framework (see [Adapters](#adapters)).
+In your tests, declare which claims each test satisfies. How you do this depends on your test framework (see [Adapters](#adapters)).
 
 This example is the Vitest test [`examples/checkout/src/checkout.test.ts`](examples/checkout/src/checkout.test.ts). It uses `satisfies` from [`@goldn/vitest`](packages/vitest/README.md):
 
@@ -156,7 +152,7 @@ goldn coverage (static analysis: no tests were run)
     Duration  86ms
 ```
 
-In this example, no test satisfies the refund claim, so it is uncovered. The skipped test still covers the totals claim, because `goldn coverage` reads your test files and does not run them. It only shows that tests exist.
+In this example, no test satisfies the refund claim, so it is uncovered. The skipped test still covers the totals claim, because `goldn coverage` reads your test files and does not run them. The command shows only that tests exist.
 
 For evidence, run your tests first, then run `goldn evidence`.
 
