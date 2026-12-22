@@ -81,7 +81,7 @@ export const checkoutClaims = {
     .should("mark the order as paid")
     .when("the payment is approved"),
   failedPayment: checkout
-    .should("mark the order as failed", { id: "failed-payment" })
+    .should("mark the order as failed")
     .when("the payment is declined"),
   totalFormatting: checkout.should(
     "format order totals as dollars with two decimals",
@@ -93,10 +93,6 @@ export const checkoutClaims = {
 };
 ```
 
-Each claim reads as one sentence. The first claim is `Checkout should mark the order as paid when the payment is approved`. Each `when` adds a condition, and conditions join with `and`.
-
-The scope `Checkout` adds `checkout.` to the id of each claim in it. The rest of the id comes from the sentence, so the first claim has the id `checkout.mark-the-order-as-paid-when-the-payment-is-approved`. The claim `failedPayment` sets `id: "failed-payment"`, so its id is `checkout.failed-payment`. If you reword a claim that has a derived id, the id changes. Set `id` to keep an id stable.
-
 A scope can contain other scopes. Each level adds one part to the id:
 
 ```ts
@@ -105,7 +101,7 @@ const payments = checkout.describe("Payments");
 
 The ids in `payments` start with `checkout.payments.`.
 
-For a claim that does not fit this form, use `scope.claim(description, { id? })`. It takes free text and adds no subject. Outside a scope, use `claim(description, { id? })`.
+`should` takes no `id`. The id comes from the text, so a change in the wording changes the id. To keep an id stable, or for a claim that does not fit this form, use `scope.claim(description, { id? })`. It takes free text and adds no subject. Outside a scope, use `claim(description, { id? })`.
 
 The full claims API is in [`@goldn/core`](packages/core/README.md#writing-claims).
 

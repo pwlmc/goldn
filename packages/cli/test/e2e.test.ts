@@ -77,7 +77,7 @@ const statusesOf = (out: string): readonly string[] =>
     return m === null ? [] : [`${m[2]}=${m[1]}`];
   });
 
-const failedId = "checkout.failed-payment";
+const failedId = "checkout.mark-the-order-as-failed-when-the-payment-is-declined";
 const successId = "checkout.mark-the-order-as-paid-when-the-payment-is-approved";
 const formatId = "checkout.format-order-totals-as-dollars-with-two-decimals";
 const refundId = "checkout.refund-the-order-when-the-order-is-paid-and-a-refund-is-requested";

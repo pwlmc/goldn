@@ -19,7 +19,7 @@ const checkout = describe("Checkout");
 
 export const checkoutClaims = {
   successfulPayment: checkout.should("mark the order as paid").when("the payment is approved"),
-  failedPayment: checkout.should("mark the order as failed", { id: "failed-payment" }).when("the payment is declined"),
+  failedPayment: checkout.should("mark the order as failed").when("the payment is declined"),
   refund: checkout.describe("Payments").should("refund the order").when("the order is paid").when("a refund is requested"),
 };
 
@@ -32,13 +32,12 @@ export const startup = claim("The app starts without errors", { id: "app.startup
 
 - The description is the scope descriptions joined with spaces, then `should`, then the expected text. With conditions, it ends with ` when <c1> and <c2>`. The first claim above has the description `Checkout should mark the order as paid when the payment is approved`.
 - The id is the scope id plus a slug of `<expected> when <c1> and <c2>`. The subject is not in the slug, because it is the prefix. The first claim above has the id `checkout.mark-the-order-as-paid-when-the-payment-is-approved`.
-- `{ id }` on `should` sets the last id segment. The segment stays when `.when()` extends the claim. The id of `failedPayment` is `checkout.failed-payment`.
+- `should` takes no `id`. The id comes from the text, so a change in the wording changes the id. The id of `failedPayment` is `checkout.mark-the-order-as-failed-when-the-payment-is-declined`.
 - Repeated `.when()` calls merge their conditions with " and ". The claim `refund` has two conditions.
 - Only the last node of a chain is a claim. A claim that you extend with `.when()` is not a claim. A shared base (`const failure = checkout.should("fail the order")`) that you extend with two `.when()` calls gives exactly two claims. If you export the base and a test refers to it, goldn reports a handle that is not a known claim.
-- Do not set `id` on a base that you extend into two claims. Both claims get the same id.
 - A claim is plain data: `{ id, description }`. The types keep the whole sentence as a literal type, so an editor shows it when you hover. A nested scope adds its text to the subject.
 
-For a claim that does not fit `should`, such as an invariant, use free text. `scope.claim(description, { id? })` declares a claim in a scope. `claim(description, { id? })` declares one claim that is not in a scope. Their description is the text that you give, and goldn adds no subject.
+Use free text for a claim that does not fit `should`, such as an invariant. Use it also when an id must not change with the wording. `scope.claim(description, { id? })` declares a claim in a scope. `claim(description, { id? })` declares one claim that is not in a scope. Their description is the text that you give, and goldn adds no subject.
 
 | Export                                  | Description                                                                                                                                                 |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -55,7 +54,7 @@ For a claim that does not fit `should`, such as an invariant, use free text. `sc
 
 - A scope adds one segment to the ids of its claims. The segment is `deriveClaimId(description)` of the scope, or the `id` that you pass. A scope in a scope adds one more segment.
 - A claim derives its last segment from its description, or uses the `id` that you pass. In a scope, `id` is one segment after the scope prefix. For a claim that is not in a scope, `id` is the full id.
-- If you reword a description that goes into an id, the id changes. Pass `{ id }` to keep the id stable.
+- If you reword a description that goes into an id, the id changes. `should` takes no `id`. To keep an id stable, pass `{ id }` to `scope.claim` or `claim`.
 - goldn reports a duplicate id, or an id that is not valid, as a diagnostic.
 
 ### Exports

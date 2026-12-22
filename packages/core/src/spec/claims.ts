@@ -76,7 +76,6 @@ type Chain = {
   readonly subject: string;
   readonly expected: string;
   readonly conditions: readonly string[];
-  readonly pinned: ClaimId | undefined;
 };
 
 const behaviour = (chain: Chain): string =>
@@ -95,7 +94,7 @@ const link = (chain: Chain, above: (...args: never[]) => unknown): Link => {
   const self: Link = register(
     Object.freeze(
       withWhen(
-        { id: joinId(chain.prefix, chain.pinned ?? deriveClaimId(text)), description: `${chain.subject} should ${text}` },
+        { id: joinId(chain.prefix, deriveClaimId(text)), description: `${chain.subject} should ${text}` },
         when,
       ),
     ),
@@ -109,8 +108,7 @@ const scopeOf = <S extends string>(prefix: ClaimId, subject: S): Scope<S> => {
     register({ id: joinId(prefix, options?.id ?? deriveClaimId(description)), description }, callerFiles(scopedClaim));
   const nested = <const N extends string>(description: N, options?: ScopeOptions): Scope<`${S} ${N}`> =>
     scopeOf(joinId(prefix, options?.id ?? deriveClaimId(description)), `${subject} ${description}` as const);
-  const should = (expected: string, options?: ClaimOptions): Link =>
-    link({ prefix, subject, expected, conditions: [], pinned: options?.id }, should);
+  const should = (expected: string): Link => link({ prefix, subject, expected, conditions: [] }, should);
   return Object.freeze({ describe: nested, claim: scopedClaim, should: should as Scope<S>["should"] });
 };
 

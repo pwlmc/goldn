@@ -7,7 +7,7 @@ export const checkoutClaims = {
     .should("mark the order as paid")
     .when("the payment is approved"),
   failedPayment: checkout
-    .should("mark the order as failed", { id: "failed-payment" })
+    .should("mark the order as failed")
     .when("the payment is declined"),
   totalFormatting: checkout.should(
     "format order totals as dollars with two decimals",

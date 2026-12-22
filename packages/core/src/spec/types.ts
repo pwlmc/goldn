@@ -38,7 +38,7 @@ export type Expectation<S extends string, E extends string, C extends readonly s
 export type Scope<S extends string = string> = {
   readonly describe: <const N extends string>(description: N, options?: ScopeOptions) => Scope<`${S} ${N}`>;
   readonly claim: <const D extends string>(description: D, options?: ClaimOptions) => Claim<D>;
-  readonly should: <const E extends string>(expected: E, options?: ClaimOptions) => Expectation<S, E, readonly []>;
+  readonly should: <const E extends string>(expected: E) => Expectation<S, E, readonly []>;
 };
 
 export type SpecError = {

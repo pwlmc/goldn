@@ -6,9 +6,9 @@ This file lists all notable changes to `@goldn/core`, `@goldn/vitest` and `@gold
 
 ### Added
 
-- `@goldn/core`: `scope.should(expected, { id? })` declares a claim as a sentence. The description is the scope descriptions, `should`, and the expected text. For example, `describe("Checkout").should("mark the order as paid")` has the description `Checkout should mark the order as paid`. The id is the scope id plus a slug of the expected text. `id` sets the last segment of the id.
-- `@goldn/core`: `.when(condition)` on a claim from `should` returns a new claim with the condition added. The description gets ` when <condition>`, and the id slug gets the condition. Repeated `.when()` calls merge their conditions with " and ". The id stays pinned if you set `id` on `should`.
-- `@goldn/core`: only the last claim of a chain is a claim. A claim that you extend with `.when()` is not a claim. If you export it and a test refers to it, goldn reports a handle that is not a known claim. Do not pin an `id` on a base that you extend into two claims, because both claims get the same id.
+- `@goldn/core`: `scope.should(expected)` declares a claim as a sentence. The description is the scope descriptions, `should`, and the expected text. For example, `describe("Checkout").should("mark the order as paid")` has the description `Checkout should mark the order as paid`. The id is the scope id plus a slug of the expected text. `should` takes no `id`, so a change in the wording changes the id. Use `scope.claim(description, { id })` for an id that must stay stable.
+- `@goldn/core`: `.when(condition)` on a claim from `should` returns a new claim with the condition added. The description gets ` when <condition>`, and the id slug gets the condition. Repeated `.when()` calls merge their conditions with " and ".
+- `@goldn/core`: `.when()` replaces the claim that you call it on. The earlier claim leaves the registry, so a test that refers to it fails with `not a known claim`. Refer to the last claim of a chain only.
 - `@goldn/core`: the types `Expectation` and `ExpectationText` are new. `Scope` has a type parameter for its subject.
 
 ### Changed

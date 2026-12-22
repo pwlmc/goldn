@@ -119,10 +119,12 @@ describe("should/when", () => {
     expect(c.id).toBe("checkout.payment.card.reject-an-expired-card");
   });
 
-  it("pins the last id segment, and keeps it when the claim gets a condition", () => {
-    const base = scoped("Pin").should("fail", { id: "failed" });
-    expect(base.id).toBe("pin.failed");
-    expect(base.when("a payment is declined").id).toBe("pin.failed");
+  it("gives every claim that extends one base its own id", () => {
+    const base = scoped("Pin").should("fail");
+    const declined = base.when("a payment is declined");
+    const expired = base.when("the card is expired");
+    expect(declined.id).toBe("pin.fail-when-a-payment-is-declined");
+    expect(expired.id).toBe("pin.fail-when-the-card-is-expired");
   });
 
   it("keeps only the last node of a chain registered", () => {

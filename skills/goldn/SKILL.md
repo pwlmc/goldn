@@ -44,19 +44,19 @@ import { describe } from "@goldn/core";
 const clamp = describe("clamp");
 
 export const clampClaims = {
-  belowMin: clamp.should("return `min`", { id: "below-min" }).when("the value is below `min`"),
-  invalidRange: clamp.should("throw `RangeError`", { id: "invalid-range" }).when("`min` is greater than `max`"),
+  belowMin: clamp.should("return `min`").when("the value is below `min`"),
+  invalidRange: clamp.should("throw `RangeError`").when("`min` is greater than `max`"),
 };
 ```
 
-`describe(subject, { id? })` opens a scope, and `scope.describe(…)` opens a scope in a scope, to any depth. `scope.should(expected, { id? })` declares a claim. `.when(condition)` on it returns a new claim with the condition added. Repeated `.when()` calls merge their conditions with " and ".
+`describe(subject, { id? })` opens a scope, and `scope.describe(…)` opens a scope in a scope, to any depth. `scope.should(expected)` declares a claim. `.when(condition)` on it returns a new claim with the condition added. Repeated `.when()` calls merge their conditions with " and ".
 
 - Description: `<scope descriptions joined with spaces> should <expected>`, then ` when <c1> and <c2>` with conditions. The claim `belowMin` reads: clamp should return `min` when the value is below `min`.
-- Id: the scope id plus a slug of `<expected> when <c1> and <c2>`. The subject is the prefix, so it is not in the slug. `{ id }` on `should` sets the last segment, and it stays when `.when()` extends the claim (`clamp.below-min`).
-- Only the LAST node of a chain is a claim. A claim that you extend with `.when()` is not a claim. A shared base that you extend into two claims gives two claims. Do not export such a base, because a test that refers to it gets "not a known claim handle". Do not pin `id` on it, because both claims get the same id.
+- Id: the scope id plus a slug of `<expected> when <c1> and <c2>`. The subject is the prefix, so it is not in the slug. The claim `belowMin` has the id `clamp.return-min-when-the-value-is-below-min`. `should` takes no `id`.
+- Only the LAST node of a chain is a claim. A claim that you extend with `.when()` is not a claim. A shared base that you extend into two claims gives two claims. Do not export such a base, because a test that refers to it gets "not a known claim handle".
 - Claims are plain data `{ id, description }`.
 
-For an invariant or wording that does not fit `should`, use free text. `scope.claim(description, { id? })` declares a claim in a scope, and its description has no subject added. For a claim that is not in a scope, use `claim(description, { id? })`:
+For an invariant, or for a claim whose id must not change with its wording, use free text. `scope.claim(description, { id? })` declares a claim in a scope, and its description has no subject added. For a claim that is not in a scope, use `claim(description, { id? })`:
 
 ```ts
 import { claim } from "@goldn/core";
@@ -68,7 +68,7 @@ export const nonNegative = claim("clamp never returns a negative value for a non
 
 Rules:
 - Description: one observable behavior, falsifiable by a test. Behavior, not implementation. No claims about private helpers or call order unless observable.
-- Claim id: a scope adds one segment (`deriveClaimId(description)`, or its `id`) to the ids of its claims, and a nested scope adds another. A claim adds its last segment the same way (for `should`, a slug of `<expected> when <conditions>`). In a scope, `id` is one segment after the scope prefix. For `claim()`, `id` is the whole id and defaults to `deriveClaimId(description)` (lowercase words joined by `-`, max 80 chars). Rewording a description that goes into an id changes the id, so set an explicit `id` when the claim is referenced from CI, `--claim` or history, or likely to be reworded. Ids are the link; changing one breaks traceability. Ids follow the id format: dot-separated lowercase kebab-case segments (`^[a-z][a-z0-9]*(-[a-z0-9]+)*(\.…)*$`). A standalone explicit id starts with the file or feature name.
+- Claim id: a scope adds one segment (`deriveClaimId(description)`, or its `id`) to the ids of its claims, and a nested scope adds another. A claim adds its last segment the same way (for `should`, a slug of `<expected> when <conditions>`). In a scope, `id` is one segment after the scope prefix. For `claim()`, `id` is the whole id and defaults to `deriveClaimId(description)` (lowercase words joined by `-`, max 80 chars). Rewording a description that goes into an id changes the id. `should` takes no `id`, so a `should` claim changes its id with its wording. Declare a claim with `scope.claim(description, { id })` when CI, `--claim` or history refers to it, or when it is likely to be reworded. Ids are the link; changing one breaks traceability. Ids follow the id format: dot-separated lowercase kebab-case segments (`^[a-z][a-z0-9]*(-[a-z0-9]+)*(\.…)*$`). A standalone explicit id starts with the file or feature name.
 - Claims register when the file is loaded; `export` a claim, or a plain object that holds claims, to use it as a handle in tests (`it(satisfies(clampClaims.belowMin), fn)`). String ids are not accepted by `satisfies`. Keep it short enough to read in one sitting.
 - Tests must import claim handles from a relative claims module: by name (`import { x } from "./m.claim.ts"`), the default export (`import x from "./m.claim.ts"`, for `export default claim(…)` or `export default { … }`), or as members of a namespace import (`import * as m from "./m.claim.ts"`, then `m.x`). For an exported object of claims, reference a member (`clampClaims.belowMin`, `clampClaims["below-min"]` for a name that is not an identifier, also `m.clampClaims.belowMin`); a bracket name must be a string literal, and destructuring the object is a local declaration and is rejected. Import from a `*.claim.ts` module (a re-export from one resolves; an `index.ts` barrel is not loaded, so it fails as an unknown handle). Local or shadowed references are rejected by static discovery.
 
