@@ -8,6 +8,8 @@ Write and edit every README (`README.md` and `packages/*/README.md`) and `CHANGE
 python3 .agents/skills/asd-ste100/scripts/ste-lint.py README.md CHANGELOG.md packages/*/README.md
 ```
 
+Do not change a README file (`README.md` or `packages/*/README.md`) without confirmation from the user. After you change code, find the README text that is now wrong or missing. Report each place with its file and line, and the change that it needs. Edit a README only after the user accepts that change.
+
 ## Comments
 
 Do not write comments in code. This covers `//` comments, `/* */` blocks and JSDoc.
