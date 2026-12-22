@@ -2,9 +2,27 @@
 
 The [Vitest](https://vitest.dev) adapter for [goldn](https://github.com/pwlmc/goldn).
 
+## Installation
+
+### Install the packages
+
 ```sh
-npm install @goldn/core @goldn/vitest   # @goldn/core is the claim API your *.claim.ts files import
+npm install --save-dev @goldn/core @goldn/vitest   # @goldn/core is the claim API your *.claim.ts files import
 ```
+
+### Add the reporter
+
+Add the reporter to your Vitest config. Each Vitest process writes one results file, which `goldn evidence` reads:
+
+```ts
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  test: { reporters: ["default", "@goldn/vitest/reporter"] },
+});
+```
+
+By default the file is `goldn-results/vitest-<pid>.json` under the Vitest root. Set `outputFile` to choose another path. For one file per CI job, see [CI](#ci).
 
 ## Link a test to a claim
 
@@ -30,20 +48,6 @@ describe("checkout", () => {
 The modifiers `it.only`, `it.skip` and `it.todo` work as usual, and so does `test(...)`.
 
 > **Note:** `it.each`, `test.each`, `it.for` and `test.for` are not supported yet. A row has no identity of its own in the results, so goldn cannot tell whether every row ran. `satisfies()` in these calls is an error.
-
-## Reporter
-
-Add the reporter to your Vitest config. Each Vitest process writes one results file, which `goldn evidence` reads:
-
-```ts
-import { defineConfig } from "vitest/config";
-
-export default defineConfig({
-  test: { reporters: ["default", "@goldn/vitest/reporter"] },
-});
-```
-
-By default the file is `goldn-results/vitest-<pid>.json` under the Vitest root. Set `outputFile` to choose another path. For one file per CI job, see [CI](#ci).
 
 ## CI
 
